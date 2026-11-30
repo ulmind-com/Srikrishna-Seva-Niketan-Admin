@@ -863,6 +863,7 @@ function HomeAboutForm({ canEdit }: { canEdit: boolean }) {
   });
 
   const { register, handleSubmit, reset, control } = useForm<WebsiteSettings>();
+  const heroStatsField = useFieldArray({ control, name: "hero_stats" });
   const featuresField = useFieldArray({ control, name: "home_about_features" });
   const tilesField = useFieldArray({ control, name: "home_about_tiles" });
 
@@ -888,6 +889,9 @@ function HomeAboutForm({ canEdit }: { canEdit: boolean }) {
 
   return (
     <form onSubmit={handleSubmit((v) => mutation.mutate({
+      about_hero_image: v.about_hero_image,
+      commitment_image: v.commitment_image,
+      hero_stats: v.hero_stats,
       home_about_heading: v.home_about_heading,
       home_about_description: v.home_about_description,
       home_about_features: v.home_about_features,
@@ -895,28 +899,144 @@ function HomeAboutForm({ canEdit }: { canEdit: boolean }) {
     }))}>
       <Card>
         <CardHeader>
-          <CardTitle>Home Page — About Us Section</CardTitle>
+          <CardTitle>Home Page — About &amp; Metrics Section</CardTitle>
           <CardDescription>
-            Manage the heading, description, 3 feature highlights, and 4 image cards shown in the About section on the homepage.
+            Manage the About photo, heading, description, the 4 stat cards (5,000+ / 50+ / 98% / 15+), and Services section photo shown on the homepage.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-8">
+          <div className="grid gap-6 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label className="text-sm font-semibold">About Section Photo</Label>
+              <p className="text-xs text-muted-foreground">Shown on the left of &ldquo;About Our Nursing Care&rdquo;.</p>
+              <Controller
+                control={control}
+                name="about_hero_image"
+                render={({ field }) => (
+                  <ImageUpload
+                    value={field.value ?? undefined}
+                    onChange={field.onChange}
+                    folder="nupun/home-about"
+                    aspect="video"
+                  />
+                )}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label className="text-sm font-semibold">Services Showcase Nurse Photo</Label>
+              <p className="text-xs text-muted-foreground">Shown on the left of &ldquo;Comprehensive Nursing Services&rdquo;.</p>
+              <Controller
+                control={control}
+                name="commitment_image"
+                render={({ field }) => (
+                  <ImageUpload
+                    value={field.value ?? undefined}
+                    onChange={field.onChange}
+                    folder="nupun/home-services"
+                    aspect="square"
+                  />
+                )}
+              />
+            </div>
+          </div>
+
           <div className="space-y-4">
-            <Field label="Section Heading">
+            <Field label="About Section Heading">
               <Input
                 {...register("home_about_heading")}
-                placeholder="Professionals dedicated to your health"
+                placeholder="About Our Nursing Care"
                 disabled={!canEdit}
               />
             </Field>
-            <Field label="Section Description">
+            <Field label="About Section Description">
               <Textarea
                 {...register("home_about_description")}
                 rows={3}
-                placeholder="Srikrishna Seva Niketan provides a qualified team of nursing staff..."
+                placeholder="We are a dedicated home healthcare agency committed to delivering hospital-grade, patient-centered care at home..."
                 disabled={!canEdit}
               />
             </Field>
+          </div>
+
+          {/* ── 4 Homepage Stat Cards ── */}
+          <div className="space-y-3 rounded-xl border border-border/70 bg-muted/20 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <Label className="text-base font-semibold">Homepage Metric Cards (4 Boxes)</Label>
+                <p className="text-xs text-muted-foreground">
+                  Shown beside &ldquo;About Our Nursing Care&rdquo; (e.g. 5,000+ Happy Families, 50+ Expert Nurses, 98% Satisfaction Rate, 15+ Years).
+                </p>
+              </div>
+              {canEdit && (
+                <div className="flex items-center gap-2">
+                  {heroStatsField.fields.length === 0 && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        heroStatsField.replace([
+                          { value: "5,000+", label: "Happy Families" },
+                          { value: "50+", label: "Expert Nurses" },
+                          { value: "98%", label: "Satisfaction Rate" },
+                          { value: "15+", label: "Years of Experience" },
+                        ])
+                      }
+                    >
+                      Load Defaults
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => heroStatsField.append({ value: "", label: "" })}
+                  >
+                    <Plus className="h-4 w-4" /> Add Metric
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {heroStatsField.fields.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No custom metrics saved yet — default values (5,000+, 50+, 98%, 15+) are displayed. Click &ldquo;Load Defaults&rdquo; to customise.
+              </p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {heroStatsField.fields.map((f, i) => (
+                  <div key={f.id} className="flex items-end gap-2 rounded-lg border bg-card p-3">
+                    <div className="w-28 space-y-1">
+                      <Label className="text-xs">Value</Label>
+                      <Input
+                        placeholder="5,000+"
+                        {...register(`hero_stats.${i}.value` as const)}
+                        disabled={!canEdit}
+                      />
+                    </div>
+                    <div className="flex-1 space-y-1">
+                      <Label className="text-xs">Label</Label>
+                      <Input
+                        placeholder="Happy Families"
+                        {...register(`hero_stats.${i}.label` as const)}
+                        disabled={!canEdit}
+                      />
+                    </div>
+                    {canEdit && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-9 w-9 text-muted-foreground hover:text-destructive shrink-0"
+                        onClick={() => heroStatsField.remove(i)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="space-y-3">
