@@ -74,6 +74,14 @@ export interface User extends BaseDoc {
   last_login_at?: string | null;
 }
 
+export interface BranchManagerSummary {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  is_active: boolean;
+}
+
 export interface Location extends BaseDoc {
   name: string;
   code: string;
@@ -84,6 +92,7 @@ export interface Location extends BaseDoc {
   email?: string | null;
   is_active: boolean;
   order: number;
+  managers?: BranchManagerSummary[];
 }
 
 export type Gender = "male" | "female" | "other";

@@ -60,7 +60,10 @@ export const endpoints = {
   testimonials: { root: "/testimonials" },
   faqs: { root: "/faqs" },
   staff: { root: "/staff" },
-  locations: { root: "/locations" },
+  locations: {
+    root: "/locations",
+    assignManager: "/locations/assign-manager",
+  },
   employees: {
     root: "/employees",
     verify: (id: string) => `/employees/${id}/verify`,

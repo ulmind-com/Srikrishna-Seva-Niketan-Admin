@@ -50,6 +50,7 @@ import type { ResourceConfig } from "./types";
 
 export interface ResourceViewProps<T extends { id: string }> {
   config: ResourceConfig<T>;
+  extraHeaderActions?: React.ReactNode;
   extraRowAction?: (row: T) => React.ReactNode;
   extraDropdownItems?: (row: T) => React.ReactNode;
   children?: React.ReactNode;
@@ -57,6 +58,7 @@ export interface ResourceViewProps<T extends { id: string }> {
 
 export function ResourceView<T extends { id: string }>({
   config,
+  extraHeaderActions,
   extraRowAction,
   extraDropdownItems,
   children,
@@ -245,10 +247,15 @@ export function ResourceView<T extends { id: string }>({
         description={config.description}
         icon={config.icon}
         actions={
-          canCreate && (
-            <Button onClick={openCreate}>
-              <Plus /> New {config.name}
-            </Button>
+          (extraHeaderActions || canCreate) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {extraHeaderActions}
+              {canCreate && (
+                <Button onClick={openCreate}>
+                  <Plus /> New {config.name}
+                </Button>
+              )}
+            </div>
           )
         }
       />

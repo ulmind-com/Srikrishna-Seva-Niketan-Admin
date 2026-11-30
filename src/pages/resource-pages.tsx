@@ -9,17 +9,20 @@ import {
   Loader2,
   PauseCircle,
   UserCheck,
+  UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { AssignBranchManagerDialog } from "@/components/locations/AssignBranchManagerDialog";
 import { ReplaceStaffDialog } from "@/components/assignments/ReplaceStaffDialog";
 import { AdminCompleteDutyDialog } from "@/components/assignments/AdminCompleteDutyDialog";
 import { DutyBreakDialog } from "@/components/assignments/DutyBreakDialog";
 import { LeaveRecordDialog } from "@/components/assignments/LeaveRecordDialog";
 import { AssignmentHistoryDialog } from "@/components/assignments/AssignmentHistoryDialog";
 import { BreakDetailsDialog } from "@/components/assignments/BreakDetailsDialog";
-import type { Assignment } from "@/types/models";
+import type { Assignment, Location } from "@/types/models";
 import { pushNotificationService } from "@/services/push-notification.service";
 import { ResourceView } from "@/components/resource/ResourceView";
 import { categoriesConfig } from "@/config/resources/categories.config";
@@ -47,7 +50,53 @@ export const CareersPage = () => <ResourceView config={careersConfig} />;
 export const TestimonialsPage = () => <ResourceView config={testimonialsConfig} />;
 export const FaqPage = () => <ResourceView config={faqsConfig} />;
 export const StaffPage = () => <ResourceView config={staffConfig} />;
-export const LocationsPage = () => <ResourceView config={locationsConfig} />;
+
+export const LocationsPage = () => {
+  const { hasPermission } = useAuth();
+  const canAssignManager = hasPermission("users:create");
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
+
+  const openAssignDialog = (branch?: Location) => {
+    setSelectedBranchId(branch?.id ?? null);
+    setAssignOpen(true);
+  };
+
+  return (
+    <ResourceView
+      config={locationsConfig}
+      extraHeaderActions={
+        canAssignManager ? (
+          <Button variant="outline" onClick={() => openAssignDialog()}>
+            <UserPlus /> Assign Branch Manager
+          </Button>
+        ) : null
+      }
+      extraRowAction={
+        canAssignManager
+          ? (row) => (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={() => openAssignDialog(row)}
+              >
+                <UserPlus className="h-3.5 w-3.5 text-primary" />
+                Assign Manager
+              </Button>
+            )
+          : undefined
+      }
+    >
+      <AssignBranchManagerDialog
+        open={assignOpen}
+        onOpenChange={setAssignOpen}
+        defaultBranchId={selectedBranchId}
+      />
+    </ResourceView>
+  );
+};
+
 export const EmployeesPage = () => <ResourceView config={employeesConfig} />;
 
 export const CustomersPage = () => <ResourceView config={customersConfig} />;

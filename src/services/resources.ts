@@ -15,10 +15,36 @@ import type {
   Service,
   StaffMember,
   Testimonial,
+  User,
   Video,
 } from "@/types/models";
 
 const baseAssignments = createCrudService<Assignment>(endpoints.assignments.root);
+const baseLocations = createCrudService<Location>(endpoints.locations.root);
+
+export interface BranchManagerAssignPayload {
+  location_id: string;
+  name: string;
+  email: string;
+  password: string;
+  phone?: string;
+  login_url?: string;
+}
+
+export interface BranchManagerAssignResponse {
+  user: User;
+  location: Location;
+  email_sent: boolean;
+}
+
+export const locationService = {
+  ...baseLocations,
+  assignManager: (payload: BranchManagerAssignPayload) =>
+    http.post<BranchManagerAssignResponse>(
+      endpoints.locations.assignManager,
+      payload
+    ),
+};
 
 export interface ReplaceStaffPayload {
   new_employee_id: string;
@@ -132,7 +158,7 @@ export const resourceServices = {
   testimonials: createCrudService<Testimonial>(endpoints.testimonials.root),
   faqs: createCrudService<FAQ>(endpoints.faqs.root),
   staff: createCrudService<StaffMember>(endpoints.staff.root),
-  locations: createCrudService<Location>(endpoints.locations.root),
+  locations: locationService,
   employees: createCrudService<Employee>(endpoints.employees.root),
   customers: createCrudService<Customer>(endpoints.customers.root),
   assignments: assignmentService,

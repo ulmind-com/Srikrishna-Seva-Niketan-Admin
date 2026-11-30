@@ -1,7 +1,8 @@
-import { Building2, MapPin } from "lucide-react";
+import { Building2, MapPin, ShieldCheck } from "lucide-react";
 import type { Location } from "@/types/models";
 import { resourceServices } from "@/services/resources";
 import type { ResourceConfig } from "@/components/resource/types";
+import { Badge } from "@/components/ui/badge";
 import { BoolCell, DateCell } from "./cells";
 
 export const locationsConfig: ResourceConfig<Location> = {
@@ -48,6 +49,37 @@ export const locationsConfig: ResourceConfig<Location> = {
     {
       header: "Phone",
       cell: (r) => <span className="text-sm">{r.phone || "—"}</span>,
+    },
+    {
+      header: "Branch Manager",
+      cell: (r) => {
+        const managers = r.managers ?? [];
+        if (managers.length === 0) {
+          return (
+            <span className="text-xs text-muted-foreground">Not assigned</span>
+          );
+        }
+        return (
+          <div className="flex flex-col gap-1">
+            {managers.slice(0, 2).map((m) => (
+              <div key={m.id} className="flex items-center gap-1.5 text-xs">
+                <Badge variant="outline" className="gap-1 font-normal">
+                  <ShieldCheck className="h-3 w-3 text-primary" />
+                  <span>{m.name}</span>
+                </Badge>
+                <span className="text-muted-foreground truncate max-w-[160px]">
+                  {m.email}
+                </span>
+              </div>
+            ))}
+            {managers.length > 2 && (
+              <span className="text-xs text-muted-foreground">
+                +{managers.length - 2} more
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       header: "Active",
