@@ -641,6 +641,7 @@ export interface HomeHero {
   trust_badge_avatars?: ImageAsset[];
   slider_images?: ImageAsset[];
   slider_images_mobile?: ImageAsset[];
+  slides?: HeroSlide[];
   stats?: HomeHeroStat[];
 }
 

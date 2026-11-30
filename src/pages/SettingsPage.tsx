@@ -426,7 +426,7 @@ function HomeHeroForm({ canEdit }: { canEdit: boolean }) {
 
   const { register, handleSubmit, reset, control } = useForm<HomeHeroFormValues>({
     defaultValues: { 
-      home_hero: { trust_badge_text: "", trust_badge_quote: "", trust_badge_avatars: [], slider_images: [], slider_images_mobile: [], stats: [] },
+      home_hero: { trust_badge_text: "", trust_badge_quote: "", trust_badge_avatars: [], slider_images: [], slider_images_mobile: [], slides: [], stats: [] },
       hero_headline: "",
       hero_subtitle: "",
       hero_description: "",
@@ -437,6 +437,7 @@ function HomeHeroForm({ canEdit }: { canEdit: boolean }) {
   const avatarsField = useFieldArray({ control, name: "home_hero.trust_badge_avatars" });
   const sliderField = useFieldArray({ control, name: "home_hero.slider_images" });
   const sliderMobileField = useFieldArray({ control, name: "home_hero.slider_images_mobile" });
+  const slidesField = useFieldArray({ control, name: "home_hero.slides" });
   const statsField = useFieldArray({ control, name: "home_hero.stats" });
 
   useEffect(() => {
@@ -448,6 +449,7 @@ function HomeHeroForm({ canEdit }: { canEdit: boolean }) {
           trust_badge_avatars: data.home_hero?.trust_badge_avatars ?? [],
           slider_images: data.home_hero?.slider_images ?? [],
           slider_images_mobile: data.home_hero?.slider_images_mobile ?? [],
+          slides: data.home_hero?.slides ?? [],
           stats: data.home_hero?.stats ?? [],
         },
         hero_headline: data.hero_headline ?? "",
@@ -531,6 +533,112 @@ function HomeHeroForm({ canEdit }: { canEdit: boolean }) {
                 />
               </Field>
             </div>
+          </div>
+
+          <div className="space-y-3 pt-2 pb-6 border-b">
+            <div className="flex items-center justify-between">
+              <div>
+                <Label>Hero Carousel Slides (Title, Text &amp; Image per Slide)</Label>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Optional: customise multiple animated hero slides cleanly. Leave empty to use built-in nursing slides + Desktop Slider Images below.
+                </p>
+              </div>
+              {canEdit && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    slidesField.append({
+                      title: "",
+                      subtitle: "",
+                      button_text: "Book Appointment",
+                      button_link: "/booking",
+                      image_desktop: null,
+                      image_mobile: null,
+                      order: slidesField.fields.length,
+                    })
+                  }
+                >
+                  <Plus className="h-4 w-4" /> Add Slide
+                </Button>
+              )}
+            </div>
+            {slidesField.fields.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Using default 4 animated nursing hero slides.</p>
+            ) : (
+              <Accordion type="single" collapsible className="w-full space-y-3">
+                {slidesField.fields.map((f, i) => (
+                  <AccordionItem key={f.id} value={`home-slide-${f.id}`} className="border rounded-lg bg-muted/10 px-4">
+                    <div className="flex items-center justify-between w-full group">
+                      <AccordionTrigger className="hover:no-underline flex-1 py-3.5 text-sm font-semibold">
+                        Hero Slide {i + 1} {f.title ? `— ${f.title}` : ""}
+                      </AccordionTrigger>
+                      {canEdit && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 ml-2 text-muted-foreground hover:text-destructive shrink-0"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            slidesField.remove(i);
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                    <AccordionContent className="pb-4 space-y-4">
+                      <Field label="Slide Headline">
+                        <Input {...register(`home_hero.slides.${i}.title` as const)} disabled={!canEdit} />
+                      </Field>
+                      <Field label="Slide Description">
+                        <Textarea rows={2} {...register(`home_hero.slides.${i}.subtitle` as const)} disabled={!canEdit} />
+                      </Field>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <Field label="CTA Button Text">
+                          <Input {...register(`home_hero.slides.${i}.button_text` as const)} disabled={!canEdit} />
+                        </Field>
+                        <Field label="CTA Button Link">
+                          <Input {...register(`home_hero.slides.${i}.button_link` as const)} disabled={!canEdit} />
+                        </Field>
+                      </div>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <Field label="Slide Image (Desktop)">
+                          <Controller
+                            control={control}
+                            name={`home_hero.slides.${i}.image_desktop` as const}
+                            render={({ field }) => (
+                              <ImageUpload
+                                value={field.value ?? undefined}
+                                onChange={field.onChange}
+                                folder="nupun/hero"
+                                aspect="square"
+                              />
+                            )}
+                          />
+                        </Field>
+                        <Field label="Slide Image (Mobile Optional)">
+                          <Controller
+                            control={control}
+                            name={`home_hero.slides.${i}.image_mobile` as const}
+                            render={({ field }) => (
+                              <ImageUpload
+                                value={field.value ?? undefined}
+                                onChange={field.onChange}
+                                folder="nupun/hero"
+                                aspect="portrait"
+                              />
+                            )}
+                          />
+                        </Field>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+            )}
           </div>
 
           <div className="space-y-3">
