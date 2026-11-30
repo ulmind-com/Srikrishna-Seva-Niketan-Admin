@@ -9,7 +9,6 @@ export interface UserCreatePayload {
   password: string;
   phone?: string;
   role: string;
-  location_ids?: string[];
   is_active: boolean;
   is_superuser: boolean;
 }
