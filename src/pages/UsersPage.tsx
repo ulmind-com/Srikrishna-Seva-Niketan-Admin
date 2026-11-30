@@ -14,12 +14,9 @@ import {
   Eye,
   EyeOff,
   Sparkles,
-  Copy,
   Check,
   X,
   ShieldAlert,
-  Building2,
-  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { ListParams } from "@/types/api";
@@ -80,17 +77,8 @@ interface UserForm {
   password: string;
   phone: string;
   role: string;
-  location_ids: string[];
   is_active: boolean;
   is_superuser: boolean;
-}
-
-interface CredentialShareModalData {
-  name: string;
-  email: string;
-  password?: string;
-  role: string;
-  branchNames: string[];
 }
 
 export function UsersPage() {
@@ -109,8 +97,6 @@ export function UsersPage() {
 
   // Password visibility & generator
   const [showPassword, setShowPassword] = useState(false);
-  const [createdCreds, setCreatedCreds] = useState<CredentialShareModalData | null>(null);
-  const [copiedText, setCopiedText] = useState(false);
 
   const params: ListParams = useMemo(
     () => ({ page, page_size: pageSize, search: search || undefined }),
@@ -131,14 +117,16 @@ export function UsersPage() {
   });
   const branches = locationsData?.items ?? [];
 
+  const defaultRoleSlug =
+    roles?.find((r) => r.slug !== "manager")?.slug ?? roles?.[0]?.slug ?? "admin";
+
   const form = useForm<UserForm>({
     defaultValues: {
       name: "",
       email: "",
       password: "",
       phone: "",
-      role: "manager",
-      location_ids: [],
+      role: defaultRoleSlug,
       is_active: true,
       is_superuser: false,
     },
@@ -173,8 +161,7 @@ export function UsersPage() {
       email: "",
       password: "",
       phone: "",
-      role: "manager",
-      location_ids: branches[0]?.id ? [branches[0].id] : [],
+      role: defaultRoleSlug,
       is_active: true,
       is_superuser: false,
     });
@@ -190,7 +177,6 @@ export function UsersPage() {
       password: "",
       phone: user.phone ?? "",
       role: user.role,
-      location_ids: user.location_ids ?? [],
       is_active: user.is_active,
       is_superuser: user.is_superuser,
     });
@@ -200,39 +186,25 @@ export function UsersPage() {
   const save = useMutation({
     mutationFn: (values: UserForm) => {
       if (editing) {
-        const { ...rest } = values;
         const updatePayload: Partial<User> & { password?: string } = {
-          name: rest.name,
-          phone: rest.phone,
-          role: rest.role,
-          location_ids: rest.location_ids,
-          is_active: rest.is_active,
-          is_superuser: rest.is_superuser,
+          name: values.name,
+          phone: values.phone,
+          role: values.role,
+          is_active: values.is_active,
+          is_superuser: values.is_superuser,
         };
-        if (rest.password && rest.password.trim().length >= 8) {
-          updatePayload.password = rest.password.trim();
+        if (values.password && values.password.trim().length >= 8) {
+          updatePayload.password = values.password.trim();
         }
         return userService.update(editing.id, updatePayload);
       }
-      return userService.create(values as UserCreatePayload);
+      return userService.create({
+        ...values,
+        location_ids: [],
+      } as UserCreatePayload);
     },
-    onSuccess: (_, values) => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["users"] });
-      const branchNames = (values.location_ids ?? []).map(
-        (id) => branches.find((b) => b.id === id)?.name ?? "Branch"
-      );
-
-      // If user was newly created or password was updated, pop credential card
-      if (!editing || (values.password && values.password.trim())) {
-        setCreatedCreds({
-          name: values.name,
-          email: values.email,
-          password: values.password?.trim(),
-          role: values.role,
-          branchNames,
-        });
-      }
-
       toast.success(editing ? "User updated" : "User created successfully");
       setDialogOpen(false);
     },
@@ -243,37 +215,15 @@ export function UsersPage() {
     mutationFn: (id: string) => userService.remove(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["users"] });
+      qc.invalidateQueries({ queryKey: ["locations"] });
       toast.success("User deleted");
       setDeleteTarget(null);
     },
     onError: (err) => toast.error(describeError(err)),
   });
 
-  const copyCredsToClipboard = () => {
-    if (!createdCreds) return;
-    const branchesText =
-      createdCreds.branchNames.length > 0
-        ? createdCreds.branchNames.join(", ")
-        : "All Branches / Head Office";
-
-    const msg = `*Shri Krishna Nursing — Staff Portal Login*
-Role: ${humanize(createdCreds.role)}
-Portal URL: ${window.location.origin}/login
-Email: ${createdCreds.email}
-${createdCreds.password ? `Password: ${createdCreds.password}` : ""}
-Assigned Branch: ${branchesText}
-Please keep your credentials safe and do not share them.`;
-
-    navigator.clipboard.writeText(msg);
-    setCopiedText(true);
-    toast.success("Credentials copied to clipboard!");
-    setTimeout(() => setCopiedText(false), 2500);
-  };
-
   const items = data?.items ?? [];
-  const selectedRole = form.watch("role");
   const isSuperuserChecked = form.watch("is_superuser");
-  const selectedLocationIds = form.watch("location_ids") ?? [];
 
   // Live password rules — the backend rejects anything missing one of these,
   // so show them as they are met instead of failing on submit.
@@ -292,16 +242,16 @@ Please keep your credentials safe and do not share them.`;
   return (
     <div className="space-y-6">
       <Helmet>
-        <title>Users & Branch Managers · {env.APP_NAME}</title>
+        <title>Users · {env.APP_NAME}</title>
       </Helmet>
       <PageHeader
-        title="Users & Managers"
-        description="Assign branch managers to specific locations, manage roles, and control access credentials."
+        title="Users"
+        description="Manage admin panel users, roles, and account status."
         icon={<UsersIcon />}
         actions={
           canCreate && (
             <Button onClick={openCreate} className="gap-2 shadow-sm">
-              <Plus className="h-4 w-4" /> Add Manager / User
+              <Plus className="h-4 w-4" /> New User
             </Button>
           )
         }
@@ -318,10 +268,6 @@ Please keep your credentials safe and do not share them.`;
             placeholder="Search by name or email…"
             className="w-full sm:max-w-xs"
           />
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
-            Branch Managers are scoped strictly to their assigned locations
-          </div>
         </div>
 
         <Table>
@@ -425,7 +371,7 @@ Please keep your credentials safe and do not share them.`;
                           <DropdownMenuContent align="end">
                             {canUpdate && (
                               <DropdownMenuItem onClick={() => openEdit(u)}>
-                                <Pencil className="mr-2 h-4 w-4" /> Edit & Assign Location
+                                <Pencil className="mr-2 h-4 w-4" /> Edit User
                               </DropdownMenuItem>
                             )}
                             {canDelete && (
@@ -465,12 +411,12 @@ Please keep your credentials safe and do not share them.`;
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 {editing ? <Pencil className="h-5 w-5 text-primary" /> : <Plus className="h-5 w-5 text-primary" />}
-                {editing ? "Edit User & Branch Assignment" : "Create Manager / User Account"}
+                {editing ? "Edit User" : "Create User Account"}
               </DialogTitle>
               <DialogDescription>
                 {editing
-                  ? "Update credentials, assigned branch(es), or reset the login password."
-                  : "Create credentials for a branch manager or administrator."}
+                  ? "Update user profile, role, or reset the login password."
+                  : "Create credentials for an administrator or system user."}
               </DialogDescription>
             </DialogHeader>
 
@@ -570,100 +516,6 @@ Please keep your credentials safe and do not share them.`;
                 </div>
               </div>
 
-              {/* Branch Assignment Section */}
-              {!isSuperuserChecked && (
-                <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                        <Building2 className="h-4 w-4 text-primary" />
-                        Assign Location / Branch
-                      </div>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {selectedRole === "manager"
-                          ? "This manager will strictly access staff, duty shifts, and revenue for selected branch(es)."
-                          : "Select which branches this user has jurisdiction over."}
-                      </p>
-                    </div>
-                    {branches.length > 1 && (
-                      <div className="flex gap-1.5">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 text-xs px-2"
-                          onClick={() => form.setValue("location_ids", branches.map((b) => b.id))}
-                        >
-                          Select All
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs px-2"
-                          onClick={() => form.setValue("location_ids", [])}
-                        >
-                          Clear
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-
-                  {branches.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                      No branches found. Please create branches in the Locations section first.
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                      {branches.map((b) => {
-                        const selected = selectedLocationIds.includes(b.id);
-                        return (
-                          <div
-                            key={b.id}
-                            onClick={() => {
-                              const cur = selectedLocationIds;
-                              form.setValue(
-                                "location_ids",
-                                selected ? cur.filter((x) => x !== b.id) : [...cur, b.id]
-                              );
-                            }}
-                            className={`flex cursor-pointer items-start justify-between rounded-xl border p-3 transition-all ${
-                              selected
-                                ? "border-primary bg-primary/10 shadow-sm"
-                                : "border-border bg-card hover:border-primary/40"
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <p className="font-semibold text-sm text-foreground flex items-center gap-1.5">
-                                <MapPin className={`h-3.5 w-3.5 ${selected ? "text-primary" : "text-muted-foreground"}`} />
-                                {b.name}
-                              </p>
-                              <p className="text-xs text-muted-foreground mt-0.5">
-                                {b.city || "—"} · <span className="font-mono text-[11px]">{b.code}</span>
-                              </p>
-                            </div>
-                            <div
-                              className={`grid h-5 w-5 place-items-center rounded-full border transition-colors ${
-                                selected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/30"
-                              }`}
-                            >
-                              {selected && <Check className="h-3 w-3 stroke-[3]" />}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {selectedLocationIds.length === 0 && selectedRole === "manager" && (
-                    <div className="flex items-center gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-2.5 text-xs text-amber-800 dark:text-amber-300">
-                      <ShieldAlert className="h-4 w-4 shrink-0" />
-                      Warning: Please select at least one branch for this manager, otherwise they won't have access to any branch data.
-                    </div>
-                  )}
-                </div>
-              )}
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <label className="flex items-center justify-between rounded-xl border border-border bg-card p-3.5 cursor-pointer">
                   <div>
@@ -698,71 +550,6 @@ Please keep your credentials safe and do not share them.`;
               </Button>
             </DialogFooter>
           </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Credential Share Card Modal */}
-      <Dialog open={Boolean(createdCreds)} onOpenChange={(open) => !open && setCreatedCreds(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950/80 dark:text-emerald-400 mb-2">
-              <ShieldCheck className="h-6 w-6" />
-            </div>
-            <DialogTitle className="text-center text-xl">Manager Credentials Ready</DialogTitle>
-            <DialogDescription className="text-center text-xs">
-              Account created/updated successfully. You can copy these details and send them directly to the manager.
-            </DialogDescription>
-          </DialogHeader>
-
-          {createdCreds && (
-            <div className="space-y-3 rounded-2xl border border-border bg-muted/30 p-4 font-sans text-sm">
-              <div className="flex justify-between items-center pb-2 border-b border-border">
-                <span className="text-xs text-muted-foreground">Manager Name:</span>
-                <span className="font-semibold">{createdCreds.name}</span>
-              </div>
-              <div className="flex justify-between items-center pb-2 border-b border-border">
-                <span className="text-xs text-muted-foreground">Role:</span>
-                <Badge variant="secondary" className="capitalize">{humanize(createdCreds.role)}</Badge>
-              </div>
-              <div className="flex justify-between items-center pb-2 border-b border-border">
-                <span className="text-xs text-muted-foreground">Assigned Branch(es):</span>
-                <span className="font-medium text-primary">
-                  {createdCreds.branchNames.length > 0 ? createdCreds.branchNames.join(", ") : "All Branches"}
-                </span>
-              </div>
-              <div className="flex justify-between items-center pb-2 border-b border-border">
-                <span className="text-xs text-muted-foreground">Login Email:</span>
-                <span className="font-mono text-xs font-semibold">{createdCreds.email}</span>
-              </div>
-              {createdCreds.password && (
-                <div className="flex justify-between items-center">
-                  <span className="text-xs text-muted-foreground">Password:</span>
-                  <span className="font-mono text-xs font-bold bg-background px-2 py-1 rounded border border-border text-emerald-600 dark:text-emerald-400">
-                    {createdCreds.password}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-
-          <DialogFooter className="flex-col sm:flex-row gap-2 mt-2">
-            <Button
-              type="button"
-              className="w-full gap-2"
-              onClick={copyCredsToClipboard}
-            >
-              {copiedText ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              {copiedText ? "Copied to Clipboard!" : "Copy Full Login Message"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full sm:w-auto"
-              onClick={() => setCreatedCreds(null)}
-            >
-              Done
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 
