@@ -18,6 +18,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { staffAdminService } from "@/services/staff-portal.service";
 import { resourceServices } from "@/services/resources";
+import { fetchAllPages } from "@/config/resources/branch-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,13 +63,13 @@ export function StaffDeploymentPage() {
   // because the deployment payload's available_staff omits these contact fields.
   const { data: employeesData } = useQuery({
     queryKey: ["employees", "for-deployment-report"],
-    queryFn: () => resourceServices.employees.list({ page_size: 100 }),
+    queryFn: () => fetchAllPages(resourceServices.employees.list),
     staleTime: 60_000,
   });
 
   const employeeMap = useMemo(() => {
     const map = new Map<string, EmployeeContactInfo>();
-    for (const e of employeesData?.items ?? []) {
+    for (const e of employeesData ?? []) {
       map.set(e.id, {
         code: e.code,
         category: e.category,

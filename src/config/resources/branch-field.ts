@@ -1,8 +1,28 @@
 import { resourceServices } from "@/services/resources";
 import type { FieldConfig, FieldOption } from "@/components/resource/types";
+import type { ListParams, Paginated } from "@/types/api";
 import { STORAGE_KEYS } from "@/config/env";
 import { resolveStaffDutyBadge } from "@/lib/staff-status";
 import type { Assignment } from "@/types/models";
+
+/** Fetch every page from a paginated resource endpoint (avoids arbitrary 100-item cutoffs). */
+export async function fetchAllPages<T>(
+  listFn: (params?: ListParams) => Promise<Paginated<T>>,
+  params: ListParams = {},
+): Promise<T[]> {
+  const pageSize = params.page_size ?? 500;
+  const all: T[] = [];
+  let page = 1;
+  while (true) {
+    const res = await listFn({ ...params, page, page_size: pageSize });
+    all.push(...res.items);
+    if (!res.pagination?.has_next || res.items.length === 0 || page >= (res.pagination?.total_pages ?? 1)) {
+      break;
+    }
+    page += 1;
+  }
+  return all;
+}
 
 /** The signed-in user's scoping, read from storage (no React context needed). */
 function currentScope(): { isSuper: boolean; locationIds: string[] } {
@@ -51,11 +71,11 @@ async function branchNames(): Promise<Record<string, string>> {
 
 /** Loader for customer select options (assignments, payments forms). */
 export async function loadCustomerOptions() {
-  const [res, names] = await Promise.all([
-    resourceServices.customers.list({ page_size: 100 }),
+  const [customers, names] = await Promise.all([
+    fetchAllPages(resourceServices.customers.list),
     branchNames(),
   ]);
-  return res.items
+  return customers
     .map((c) => ({
       label: [`${c.name} (${c.code})`, names[c.location_id]]
         .filter(Boolean)
@@ -67,13 +87,14 @@ export async function loadCustomerOptions() {
 
 /** Loader for employee select options (assignments forms) with live duty/availability status. */
 export async function loadEmployeeOptions(): Promise<FieldOption[]> {
-  const [res, names, assignmentItems] = await Promise.all([
-    resourceServices.employees.list({ page_size: 300 }),
+  const [employees, names, assignmentItems] = await Promise.all([
+    fetchAllPages(resourceServices.employees.list, { all_branches: true }),
     branchNames(),
-    resourceServices.assignments
-      .list({ page_size: 400, sort_by: "start_date", sort_order: "desc" })
-      .then((r) => r.items)
-      .catch((): Assignment[] => []),
+    fetchAllPages(resourceServices.assignments.list, {
+      page_size: 500,
+      sort_by: "start_date",
+      sort_order: "desc",
+    }).catch((): Assignment[] => []),
   ]);
 
   const byEmployee = new Map<string, Assignment[]>();
@@ -83,7 +104,7 @@ export async function loadEmployeeOptions(): Promise<FieldOption[]> {
     byEmployee.set(a.employee_id, list);
   }
 
-  return res.items
+  return employees
     .filter((e) => (e.verification_status ?? "verified") === "verified")
     .map((e) => {
       const empAssignments = byEmployee.get(e.id) ?? [];
@@ -94,7 +115,7 @@ export async function loadEmployeeOptions(): Promise<FieldOption[]> {
         sublabel: subParts.join(" · "),
         badgeText: badge.text,
         badgeTone: badge.tone,
-        keywords: `${e.phone ?? ""} ${e.category ?? ""} ${badge.text}`,
+        keywords: `${e.phone ?? ""} ${e.category ?? ""} ${names[e.location_id] ?? ""} ${badge.text}`,
         value: e.id,
       };
     })

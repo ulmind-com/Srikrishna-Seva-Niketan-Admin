@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { resourceServices } from "@/services/resources";
+import { fetchAllPages } from "@/config/resources/branch-field";
 import { describeError } from "@/services/api/client";
 import {
   Dialog,
@@ -96,10 +97,11 @@ export function BatchReplaceStaffDialog({
     return init;
   });
 
-  // 1. Load ALL staff across all branches (page_size: 100 within backend limit)
+  // 1. Load ALL staff across all branches
   const { data: staffData, isLoading: loadingStaff } = useQuery({
     queryKey: ["employees", "all-for-replace"],
-    queryFn: () => resourceServices.employees.list({ page_size: 100 }),
+    queryFn: () =>
+      fetchAllPages(resourceServices.employees.list, { all_branches: true }),
     staleTime: 30_000,
   });
 
@@ -118,7 +120,7 @@ export function BatchReplaceStaffDialog({
     return map;
   }, [locationsData]);
 
-  const allStaff = useMemo(() => staffData?.items ?? [], [staffData]);
+  const allStaff = useMemo(() => staffData ?? [], [staffData]);
 
   const customerName = assignments[0]?.customer_name || "Customer";
 

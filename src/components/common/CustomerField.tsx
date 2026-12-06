@@ -1,31 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
-import { useWatch, type Control } from "react-hook-form";
+import { useMemo, useState } from "react";
+import type { Control } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { resourceServices } from "@/services/resources";
 import { describeError } from "@/services/api/client";
-import { loadBranchOptions } from "@/config/resources/branch-field";
+import { fetchAllPages, loadBranchOptions } from "@/config/resources/branch-field";
 import { AsyncSelect } from "@/components/common/AsyncSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 /**
- * Customer picker for the assignment form — branch-aware, so the "staff and
- * customer must belong to the same branch" rule is enforced by the UI instead
- * of only surfacing as an error on save.
- *
- * Once a staff member is chosen, the list is narrowed to that staff member's
- * branch, a customer already picked from a different branch is cleared, and a
- * new customer created inline inherits that same branch. If the person is new
- * you can add them here (name + phone) without leaving the form.
+ * Customer picker for the assignment form — shows customers across ALL branches
+ * independently of the selected staff member's branch, so any staff can be assigned
+ * to any customer regardless of branch.
  */
 export function CustomerField({
   value,
   onChange,
   id,
-  control,
 }: {
   value?: string;
   onChange: (value: string) => void;
@@ -34,25 +28,21 @@ export function CustomerField({
 }) {
   const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState<{ name: string; phone: string; billing_rate: string }>({
+  const [form, setForm] = useState<{
+    name: string;
+    phone: string;
+    billing_rate: string;
+    location_id: string;
+  }>({
     name: "",
     phone: "",
     billing_rate: "",
+    location_id: "",
   });
 
-  // The staff member chosen in the same form drives the branch constraint.
-  const staffId = useWatch({ control, name: "employee_id" }) as
-    | string
-    | undefined;
-
-  const employees = useQuery({
-    queryKey: ["assignment-employees-raw"],
-    queryFn: () => resourceServices.employees.list({ page_size: 100 }),
-    staleTime: 60_000,
-  });
   const customersQ = useQuery({
     queryKey: ["assignment-customers-raw"],
-    queryFn: () => resourceServices.customers.list({ page_size: 100 }),
+    queryFn: () => fetchAllPages(resourceServices.customers.list),
     staleTime: 60_000,
   });
   const branches = useQuery({
@@ -64,21 +54,10 @@ export function CustomerField({
   const branchName = (lid?: string | null) =>
     branches.data?.find((b) => b.value === lid)?.label ?? "";
 
-  const staffBranch = employees.data?.items.find(
-    (e) => e.id === staffId,
-  )?.location_id;
+  const allCustomers = useMemo(() => customersQ.data ?? [], [customersQ.data]);
 
-  const allCustomers = useMemo(
-    () => customersQ.data?.items ?? [],
-    [customersQ.data],
-  );
-
-  // Only customers in the staff member's branch are valid once staff is picked.
   const options = useMemo(() => {
-    const visible = staffBranch
-      ? allCustomers.filter((c) => c.location_id === staffBranch)
-      : allCustomers;
-    return visible
+    return allCustomers
       .map((c) => ({
         label: [`${c.name} (${c.code})`, branchName(c.location_id)]
           .filter(Boolean)
@@ -87,15 +66,10 @@ export function CustomerField({
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allCustomers, staffBranch, branches.data]);
+  }, [allCustomers, branches.data]);
 
-  // Drop a selection that no longer matches the staff member's branch.
-  useEffect(() => {
-    if (!value || !staffBranch) return;
-    const current = allCustomers.find((c) => c.id === value);
-    if (current && current.location_id !== staffBranch) onChange("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [staffBranch]);
+  const effectiveLocationId =
+    form.location_id || branches.data?.[0]?.value || "";
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -103,22 +77,23 @@ export function CustomerField({
         name: form.name.trim(),
         phone: form.phone.trim(),
         billing_rate: form.billing_rate ? Number(form.billing_rate) : undefined,
-        // New customer joins the staff member's branch so the pair always match.
-        location_id: staffBranch || undefined,
+        location_id: effectiveLocationId || undefined,
       } as never),
     onSuccess: (customer) => {
       qc.invalidateQueries({ queryKey: ["assignment-customers-raw"] });
       qc.invalidateQueries({ queryKey: ["field-options", "customer-options"] });
       onChange(customer.id);
       setAdding(false);
-      setForm({ name: "", phone: "", billing_rate: "" });
+      setForm({ name: "", phone: "", billing_rate: "", location_id: "" });
       toast.success("Customer added");
     },
     onError: (err) => toast.error(describeError(err)),
   });
 
   const canCreate =
-    form.name.trim().length >= 2 && form.phone.trim().length >= 4;
+    form.name.trim().length >= 2 &&
+    form.phone.trim().length >= 4 &&
+    Boolean(effectiveLocationId);
 
   if (adding) {
     return (
@@ -162,13 +137,24 @@ export function CustomerField({
               placeholder="e.g. 13500"
             />
           </div>
-          <div className="rounded-lg border border-border bg-background px-3 py-2 text-xs">
-            <span className="text-muted-foreground">Branch: </span>
-            {staffBranch ? (
-              <span className="font-medium">{branchName(staffBranch)}</span>
-            ) : (
-              <span className="text-warning">Select a staff member first</span>
-            )}
+          <div>
+            <Label className="text-xs">Branch</Label>
+            <select
+              value={effectiveLocationId}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, location_id: e.target.value }))
+              }
+              className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              {!branches.data?.length && (
+                <option value="">Loading branches…</option>
+              )}
+              {(branches.data ?? []).map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex gap-2 pt-1">
@@ -176,7 +162,7 @@ export function CustomerField({
               type="button"
               size="sm"
               onClick={() => createMutation.mutate()}
-              disabled={!canCreate || !staffBranch || createMutation.isPending}
+              disabled={!canCreate || createMutation.isPending}
             >
               {createMutation.isPending ? "Adding…" : "Add customer"}
             </Button>
@@ -205,11 +191,7 @@ export function CustomerField({
         isError={customersQ.isError}
         onRetry={() => void customersQ.refetch()}
         placeholder="Select customer…"
-        emptyMessage={
-          staffBranch
-            ? "No customers in this branch yet — add one below."
-            : "No customers yet — add one below."
-        }
+        emptyMessage="No customers yet — add one below."
       />
       <button
         type="button"

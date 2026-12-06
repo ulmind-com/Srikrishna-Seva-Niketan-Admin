@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { assignmentsConfig } from "@/config/resources/assignments.config";
 import { resourceServices } from "@/services/resources";
+import { fetchAllPages } from "@/config/resources/branch-field";
 import { normalizeError, describeError } from "@/services/api/client";
 import { BranchName } from "@/components/common/BranchName";
 import { SearchableStaffSelect } from "@/components/common/SearchableStaffSelect";
@@ -96,10 +97,11 @@ export function CustomerAssignmentDrawer({
     staleTime: 10_000,
   });
 
-  // 2. Fetch all employees across the agency
+  // 2. Fetch all employees across all branches
   const { data: staffData } = useQuery({
     queryKey: ["employees", "all-for-replace"],
-    queryFn: () => resourceServices.employees.list({ page_size: 200 }),
+    queryFn: () =>
+      fetchAllPages(resourceServices.employees.list, { all_branches: true }),
     staleTime: 30_000,
   });
 
@@ -119,7 +121,7 @@ export function CustomerAssignmentDrawer({
   }, [locationsData]);
 
   const allStaff = useMemo(() => {
-    const list = staffData?.items ?? [];
+    const list = staffData ?? [];
     return list.filter((e) => (e.is_active ?? true));
   }, [staffData]);
 
