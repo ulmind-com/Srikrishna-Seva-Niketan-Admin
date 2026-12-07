@@ -45,7 +45,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { downloadAuthFile } from "@/lib/download";
+import { downloadAuthFile, fetchAuthBlob, printPdfBlob } from "@/lib/download";
 import {
   currentMonthRangeIST,
   formatAttendanceWindowIST,
@@ -215,9 +215,20 @@ export function AttendancePage() {
   const s = slip?.summary;
   const daysList = slip?.days ?? [];
 
-  // Printable action
-  const handlePrint = () => {
-    window.print();
+  // Printable action — uses server-generated Attendance Statement PDF directly
+  const handlePrint = async () => {
+    if (!slip || !activeEmployeeId) return;
+    try {
+      const { blob } = await fetchAuthBlob("/payroll/attendance/statement/pdf", {
+        employee_id: activeEmployeeId,
+        start_date: startDate,
+        end_date: endDate,
+        inline: true,
+      });
+      printPdfBlob(blob);
+    } catch {
+      window.print();
+    }
   };
 
   return (

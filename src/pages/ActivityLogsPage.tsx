@@ -18,7 +18,8 @@ import {
 import type { ListParams } from "@/types/api";
 import type { ActivityLog } from "@/types/models";
 import { dashboardService } from "@/services/dashboard.service";
-import { downloadBlob, formatDateTime, humanize } from "@/lib/utils";
+import { downloadAuthFile } from "@/lib/download";
+import { formatDateTime, humanize } from "@/lib/utils";
 import { env } from "@/config/env";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SearchInput } from "@/components/common/SearchInput";
@@ -59,21 +60,11 @@ export function ActivityLogsPage() {
   const items = data?.items ?? [];
 
   const exportCsv = () => {
-    const rows = [
-      ["Time", "User", "Action", "Entity", "Description", "IP"],
-      ...items.map((l) => [
-        formatDateTime(l.created_at),
-        l.user_email ?? "",
-        l.action,
-        l.entity,
-        l.description,
-        l.ip_address ?? "",
-      ]),
-    ];
-    const csv = rows
-      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
-      .join("\n");
-    downloadBlob(new Blob([csv], { type: "text/csv" }), "activity-logs.csv");
+    void downloadAuthFile(
+      "/dashboard/activity-logs/export",
+      { search: search || undefined },
+      "activity-logs.csv"
+    );
   };
 
   return (

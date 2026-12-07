@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
 import { CheckCircle2, Clock, FileDown, Loader2, Printer, ReceiptText, Search, Wallet, X } from "lucide-react";
-import { downloadAuthFile } from "@/lib/download";
+import { downloadAuthFile, fetchAuthBlob, printPdfBlob } from "@/lib/download";
 import {
   currentMonthRangeIST,
   formatAttendanceWindowIST,
@@ -458,7 +458,25 @@ export function PayslipPage() {
               >
                 <FileDown className="mr-1 h-3.5 w-3.5" /> PDF
               </Button>
-              <Button variant="outline" size="sm" onClick={() => window.print()} disabled={!slip}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  if (!slip) return;
+                  try {
+                    const { blob } = await fetchAuthBlob(
+                      "/payroll/payslip/pdf",
+                      monthPick
+                        ? { employee_id: slip.employee.id, month: monthPick, inline: true }
+                        : { employee_id: slip.employee.id, start_date: startDate, end_date: endDate, inline: true }
+                    );
+                    printPdfBlob(blob);
+                  } catch {
+                    window.print();
+                  }
+                }}
+                disabled={!slip}
+              >
                 <Printer className="mr-1 h-3.5 w-3.5" /> Print
               </Button>
               <Button variant="ghost" size="icon" onClick={() => setSelected(null)}>

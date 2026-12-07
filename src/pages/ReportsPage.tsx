@@ -204,68 +204,45 @@ export function ReportsPage() {
   const anyFetching =
     pnl.isFetching || dist.isFetching || pay.isFetching || daily.isFetching || duties.isFetching;
 
-  const exportDutiesCsv = () => {
-    const items = duties.data?.items ?? [];
-    if (!items.length) {
+  const exportDutiesCsv = async () => {
+    if (!(duties.data?.items ?? []).length) {
       toast.error("No duties to export for this period");
       return;
     }
-    const headers = [
-      "Date Range",
-      "Shift",
-      "Duration (Days)",
-      "Customer Name",
-      "Customer Phone",
-      "Staff Member",
-      "Staff Code",
-      "Posted Location",
-      "Payment Model",
-      "Payment Status",
-      "Customer Fee (INR)",
-      "Staff Payout (INR)",
-      "Expenses (INR)",
-      "Company Profit (INR)",
-      "Margin %",
-      "Status",
-      "Completed At",
-      "Payment Received At",
-      "Payment Received By",
-      "Branch",
-    ];
-
-    const rows = items.map((r) => [
-      `"${r.start_date} ${r.end_date ? '→ ' + r.end_date : '(ongoing)'}"`,
-      `"${r.shift_label || r.shift}"`,
-      r.duration_days ?? 1,
-      `"${r.customer_name}"`,
-      `"${r.customer_phone || ''}"`,
-      `"${r.employee_name}"`,
-      `"${r.employee_code || ''}"`,
-      `"${r.place_name || r.place_type}"`,
-      `"${r.payment_type}"`,
-      `"${r.payment_status}"`,
-      r.customer_rate,
-      r.employee_payout,
-      r.other_expense,
-      r.profit,
-      `${r.margin_pct}%`,
-      `"${r.status}"`,
-      `"${r.work_completed_at || ''}"`,
-      `"${r.payment_received_at || ''}"`,
-      `"${r.payment_received_by || ''}"`,
-      `"${r.location_name}"`,
-    ]);
-
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `duty_report_${start}_to_${end}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success("Duty report exported to CSV");
+    const ok = await downloadAuthFile(
+      "/reports/duties/csv",
+      {
+        start,
+        end,
+        location_id: loc,
+        payment_type: dutyPaymentType === "all" ? undefined : dutyPaymentType,
+        status: dutyStatus === "all" ? undefined : dutyStatus,
+      },
+      `duty_report_${start}_to_${end}.csv`
+    );
+    if (ok) toast.success("Duty report CSV downloaded");
   };
+
+  const exportDistributionPdf = () =>
+    void downloadAuthFile(
+      "/reports/distribution/pdf",
+      { location_id: loc },
+      "staff_distribution_report.pdf"
+    );
+
+  const exportCustomerPaymentsPdf = () =>
+    void downloadAuthFile(
+      "/reports/customer-payments/pdf",
+      { start, end, location_id: loc },
+      `customer_payments_${start}_to_${end}.pdf`
+    );
+
+  const exportCustomerPaymentsExcel = () =>
+    void downloadAuthFile(
+      "/reports/customer-payments/excel",
+      { start, end, location_id: loc },
+      `customer_payments_${start}_to_${end}.xlsx`
+    );
 
   const emailReport = useMutation({
     mutationFn: () => reportsService.sendDailyEmail(),
@@ -1026,14 +1003,24 @@ export function ReportsPage() {
             return (
               <Card>
                 <CardContent className="p-5">
-                  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-medium">Staff deployment</p>
-                    <p className="text-sm text-muted-foreground">
-                      <span className="font-semibold text-foreground">{assigned}</span>{" "}
-                      of <span className="font-semibold text-foreground">{total}</span>{" "}
-                      distributed ·{" "}
-                      <span className="font-semibold text-success">{free}</span> remaining
-                    </p>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p className="text-sm text-muted-foreground">
+                        <span className="font-semibold text-foreground">{assigned}</span>{" "}
+                        of <span className="font-semibold text-foreground">{total}</span>{" "}
+                        distributed ·{" "}
+                        <span className="font-semibold text-success">{free}</span> remaining
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={exportDistributionPdf}
+                        className="h-8 text-xs"
+                      >
+                        <Download className="mr-1.5 h-3.5 w-3.5 text-rose-500" /> Export Staff Report PDF
+                      </Button>
+                    </div>
                   </div>
                   <div className="h-3 w-full overflow-hidden rounded-full bg-muted">
                     <div
@@ -1119,6 +1106,26 @@ export function ReportsPage() {
                 }}
                 className="w-40"
               />
+            </div>
+            <div className="flex items-center gap-2 ml-auto">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={exportCustomerPaymentsExcel}
+                disabled={pay.isLoading}
+                className="h-9 text-xs border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/15"
+              >
+                <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" /> Excel (.xlsx)
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={exportCustomerPaymentsPdf}
+                disabled={pay.isLoading}
+                className="h-9 text-xs"
+              >
+                <Download className="mr-1.5 h-3.5 w-3.5 text-rose-500" /> Customer Report PDF
+              </Button>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
