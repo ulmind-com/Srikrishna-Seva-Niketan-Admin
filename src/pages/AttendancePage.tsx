@@ -45,7 +45,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { downloadAttendanceReportPdf } from "@/lib/attendance-report-export";
+import { downloadAuthFile } from "@/lib/download";
 import {
   currentMonthRangeIST,
   formatAttendanceWindowIST,
@@ -297,7 +297,19 @@ export function AttendancePage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => slip && downloadAttendanceReportPdf(slip)}
+            onClick={() =>
+              slip &&
+              activeEmployeeId &&
+              void downloadAuthFile(
+                "/payroll/attendance/statement/pdf",
+                {
+                  employee_id: activeEmployeeId,
+                  start_date: startDate,
+                  end_date: endDate,
+                },
+                `attendance_${slip.employee.code || slip.employee.name}_${startDate}_to_${endDate}.pdf`
+              )
+            }
             disabled={!slip || statementLoading}
             className="h-9"
           >

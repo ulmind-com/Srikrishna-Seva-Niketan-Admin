@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
 import { CheckCircle2, Clock, FileDown, Loader2, Printer, ReceiptText, Search, Wallet, X } from "lucide-react";
-import { downloadPayslipPdf } from "@/lib/payslip-export";
+import { downloadAuthFile } from "@/lib/download";
 import {
   currentMonthRangeIST,
   formatAttendanceWindowIST,
@@ -444,7 +444,16 @@ export function PayslipPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => slip && downloadPayslipPdf(slip)}
+                onClick={() =>
+                  slip &&
+                  void downloadAuthFile(
+                    "/payroll/payslip/pdf",
+                    monthPick
+                      ? { employee_id: slip.employee.id, month: monthPick }
+                      : { employee_id: slip.employee.id, start_date: startDate, end_date: endDate },
+                    `payslip_${slip.employee.code || slip.employee.name}_${startDate}_to_${endDate}.pdf`
+                  )
+                }
                 disabled={!slip}
               >
                 <FileDown className="mr-1 h-3.5 w-3.5" /> PDF

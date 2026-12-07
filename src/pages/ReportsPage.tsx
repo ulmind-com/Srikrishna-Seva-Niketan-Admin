@@ -16,8 +16,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
-import { downloadReportPdf } from "@/lib/report-pdf";
-import { downloadDutyReportPdf, downloadDutyReportXlsx } from "@/lib/duty-report-export";
+import { downloadAuthFile } from "@/lib/download";
 import { ReportDatePicker } from "@/components/reports/ReportDatePicker";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -221,11 +220,6 @@ export function ReportsPage() {
     toast.success("Duty report exported to CSV");
   };
 
-  const branchName =
-    branch === "all"
-      ? "All branches"
-      : locations?.items.find((b) => b.id === branch)?.name ?? "Branch";
-
   const emailReport = useMutation({
     mutationFn: () => reportsService.sendDailyEmail(),
     onSuccess: () => toast.success("Daily report emailed to the super admins"),
@@ -233,38 +227,52 @@ export function ReportsPage() {
   });
 
   const exportPdf = () =>
-    downloadReportPdf({
-      periodLabel: PERIOD_LABEL[period],
-      start,
-      end,
-      branchName,
-      pnl: pnl.data,
-      payments: pay.data,
-      distribution: dist.data,
-    });
+    void downloadAuthFile(
+      "/reports/summary-pdf",
+      {
+        start,
+        end,
+        location_id: loc,
+        period_label: PERIOD_LABEL[period],
+      },
+      `financial_report_${start}_to_${end}.pdf`
+    );
 
-  const dutyExportInput = () => ({
-    items: duties.data?.items ?? [],
-    summary: duties.data?.summary,
-    start,
-    end,
-    branchName,
-  });
-  const exportDutyPdf = () => {
+  const exportDutyPdf = async () => {
     if (!(duties.data?.items ?? []).length) {
       toast.error("No duties to export for this period");
       return;
     }
-    downloadDutyReportPdf(dutyExportInput());
-    toast.success("Duty report PDF downloaded");
+    const ok = await downloadAuthFile(
+      "/reports/duties/pdf",
+      {
+        start,
+        end,
+        location_id: loc,
+        payment_type: dutyPaymentType === "all" ? undefined : dutyPaymentType,
+        status: dutyStatus === "all" ? undefined : dutyStatus,
+      },
+      `duty_report_${start}_to_${end}.pdf`
+    );
+    if (ok) toast.success("Duty report PDF downloaded");
   };
-  const exportDutyExcel = () => {
+  const exportDutyExcel = async () => {
     if (!(duties.data?.items ?? []).length) {
       toast.error("No duties to export for this period");
       return;
     }
-    downloadDutyReportXlsx(dutyExportInput());
-    toast.success("Duty report Excel downloaded");
+    const ok = await downloadAuthFile(
+      "/reports/duties/excel",
+      {
+        start,
+        end,
+        location_id: loc,
+        payment_type: dutyPaymentType === "all" ? undefined : dutyPaymentType,
+        status: dutyStatus === "all" ? undefined : dutyStatus,
+      },
+      `detailed_duty_report_${start}_to_${end}.xlsx`
+    );
+    if (ok) toast.success("Duty report Excel downloaded");
   };
 
   return (

@@ -33,10 +33,7 @@ import {
   type PaymentMode,
   type StaffLedgerRow,
 } from "@/services/finance.service";
-import {
-  downloadClientReceiptPdf,
-  downloadStaffVoucherPdf,
-} from "@/lib/receipt-export";
+import { downloadAuthFile } from "@/lib/download";
 import {
   currentMonthIST,
   currentMonthRangeIST,
@@ -291,24 +288,11 @@ export function PaymentsReceiptsPage() {
         `Payment recorded (${created.receipt_no || "Receipt"}) · ${inr(created.amount)}`
       );
       if (receiveTarget) {
-        const c = receiveTarget.client;
-        downloadClientReceiptPdf({
-          receipt_no: created.receipt_no,
-          customer_name: c.customer_name,
-          phone: c.phone,
-          location_name: c.location_name,
-          bill_no: created.bill_no ?? c.bill_no,
-          bill_no_formatted: created.bill_no_formatted ?? c.bill_no_formatted,
-          amount: created.amount,
-          date: created.date,
-          mode: created.mode,
-          transaction_id: created.transaction_id,
-          received_by: created.received_by,
-          note: created.note,
-          invoiced_amount: c.invoiced_amount,
-          total_received: c.received_amount + created.amount,
-          outstanding_amount: Math.max(0, c.invoiced_amount - (c.received_amount + created.amount)),
-        });
+        void downloadAuthFile(
+          `/payments/${created.id}/receipt-pdf`,
+          {},
+          `${created.receipt_no || "receipt"}.pdf`
+        );
       }
       setReceiveTarget(null);
       invalidateAllFinance();
@@ -332,23 +316,11 @@ export function PaymentsReceiptsPage() {
         `Staff salary paid (${created.voucher_no || "Voucher"}) · ${inr(created.amount)}`
       );
       if (payStaffTarget) {
-        const s = payStaffTarget;
-        downloadStaffVoucherPdf({
-          voucher_no: created.voucher_no,
-          employee_name: s.employee_name,
-          code: s.code,
-          category: s.category,
-          month: created.month || derivedMonth,
-          amount: created.amount,
-          date: created.date,
-          mode: created.mode,
-          transaction_id: created.transaction_id,
-          paid_by: created.paid_by,
-          note: created.note,
-          salary_due: s.salary_due,
-          total_paid: s.paid_amount + created.amount,
-          remaining_amount: Math.max(0, s.salary_due - (s.paid_amount + created.amount)),
-        });
+        void downloadAuthFile(
+          `/payments/staff/${created.id}/voucher-pdf`,
+          {},
+          `${created.voucher_no || "voucher"}.pdf`
+        );
       }
       setPayStaffTarget(null);
       invalidateAllFinance();
@@ -849,22 +821,11 @@ export function PaymentsReceiptsPage() {
                                                   variant="outline"
                                                   className="h-7 px-2 text-xs"
                                                   onClick={() =>
-                                                    downloadClientReceiptPdf({
-                                                      receipt_no: rcp.receipt_no,
-                                                      customer_name: row.customer_name,
-                                                      phone: row.phone,
-                                                      location_name: row.location_name,
-                                                      bill_no: rcp.bill_no,
-                                                      bill_no_formatted: rcp.bill_no_formatted,
-                                                      amount: rcp.amount,
-                                                      date: rcp.date,
-                                                      mode: rcp.mode,
-                                                      transaction_id: rcp.transaction_id,
-                                                      note: rcp.note,
-                                                      invoiced_amount: row.invoiced_amount,
-                                                      total_received: row.received_amount,
-                                                      outstanding_amount: row.outstanding_amount,
-                                                    })
+                                                    void downloadAuthFile(
+                                                      `/payments/${rcp.id}/receipt-pdf`,
+                                                      {},
+                                                      `${rcp.receipt_no || "receipt"}.pdf`
+                                                    )
                                                   }
                                                 >
                                                   <Download className="mr-1 h-3 w-3" /> Slip PDF
@@ -1046,10 +1007,30 @@ export function PaymentsReceiptsPage() {
                           {isOpen && (
                             <tr key={`${row.employee_id}-detail`} className="bg-muted/20">
                               <td colSpan={8} className="px-6 py-4 space-y-3">
-                                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                  Date-wise Payment Slips ({row.payments.length}) ·{" "}
-                                  {formatSlashDateIST(startDate)} – {formatSlashDateIST(endDate)}
-                                </p>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    Date-wise Payment Slips ({row.payments.length}) ·{" "}
+                                    {formatSlashDateIST(startDate)} – {formatSlashDateIST(endDate)}
+                                  </p>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 px-2.5 text-xs"
+                                    onClick={() =>
+                                      void downloadAuthFile(
+                                        "/payments/staff-statement/pdf",
+                                        {
+                                          employee_id: row.employee_id,
+                                          start: startDate,
+                                          end: endDate,
+                                        },
+                                        `staff_statement_${row.employee_name}_${startDate}_to_${endDate}.pdf`
+                                      )
+                                    }
+                                  >
+                                    <Download className="mr-1 h-3 w-3" /> Statement PDF
+                                  </Button>
+                                </div>
                                 {row.payments.length === 0 ? (
                                   <p className="text-xs text-muted-foreground italic">
                                     No salary payments recorded in {formatSlashDateIST(startDate)} – {formatSlashDateIST(endDate)}.
@@ -1092,22 +1073,11 @@ export function PaymentsReceiptsPage() {
                                                 variant="outline"
                                                 className="h-7 px-2 text-xs"
                                                 onClick={() =>
-                                                  downloadStaffVoucherPdf({
-                                                    voucher_no: sp.voucher_no,
-                                                    employee_name: row.employee_name,
-                                                    code: row.code,
-                                                    category: row.category,
-                                                    month: sp.month || derivedMonth,
-                                                    amount: sp.amount,
-                                                    date: sp.date,
-                                                    mode: sp.mode,
-                                                    transaction_id: sp.transaction_id,
-                                                    paid_by: sp.paid_by,
-                                                    note: sp.note,
-                                                    salary_due: row.salary_due,
-                                                    total_paid: row.paid_amount,
-                                                    remaining_amount: row.remaining_amount,
-                                                  })
+                                                  void downloadAuthFile(
+                                                    `/payments/staff/${sp.id}/voucher-pdf`,
+                                                    {},
+                                                    `${sp.voucher_no || "voucher"}.pdf`
+                                                  )
                                                 }
                                               >
                                                 <Download className="mr-1 h-3 w-3" /> Slip PDF
@@ -1287,17 +1257,11 @@ export function PaymentsReceiptsPage() {
                               size="sm"
                               variant="ghost"
                               onClick={() =>
-                                downloadClientReceiptPdf({
-                                  receipt_no: t.ref_no,
-                                  customer_name: t.party_name,
-                                  bill_no: t.bill_no,
-                                  bill_no_formatted: t.bill_no_formatted,
-                                  amount: t.amount,
-                                  date: t.date,
-                                  mode: t.mode,
-                                  transaction_id: t.transaction_id,
-                                  note: t.note,
-                                })
+                                void downloadAuthFile(
+                                  `/payments/${t.id}/receipt-pdf`,
+                                  {},
+                                  `${t.ref_no || "receipt"}.pdf`
+                                )
                               }
                             >
                               <Download className="h-3.5 w-3.5" />
@@ -1308,16 +1272,11 @@ export function PaymentsReceiptsPage() {
                               size="sm"
                               variant="ghost"
                               onClick={() =>
-                                downloadStaffVoucherPdf({
-                                  voucher_no: t.ref_no,
-                                  employee_name: t.party_name,
-                                  month: t.month,
-                                  amount: t.amount,
-                                  date: t.date,
-                                  mode: t.mode,
-                                  transaction_id: t.transaction_id,
-                                  note: t.note,
-                                })
+                                void downloadAuthFile(
+                                  `/payments/staff/${t.id}/voucher-pdf`,
+                                  {},
+                                  `${t.ref_no || "voucher"}.pdf`
+                                )
                               }
                             >
                               <Download className="h-3.5 w-3.5" />

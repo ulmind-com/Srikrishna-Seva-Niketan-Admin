@@ -1,25 +1,26 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
-import { ArrowLeft, Loader2, Printer } from "lucide-react";
+import { ArrowLeft, Download, Loader2, Printer } from "lucide-react";
+import { toast } from "sonner";
 import { resourceServices } from "@/services/resources";
-import { settingsService } from "@/services/settings.service";
-import { http } from "@/services/api/http";
-import { endpoints } from "@/services/api/endpoints";
-import { CustomerBillForm } from "@/components/documents/CustomerBillForm";
 import { Button } from "@/components/ui/button";
+import { downloadAuthFile, fetchAuthBlob, printPdfBlob } from "@/lib/download";
 
 /**
- * Printable customer bill for one engagement. Auto-allocates (and then reuses)
- * a sequential bill number from the backend, fills the agency's bill format
- * from the engagement + customer, and prints a faithful copy of the bill pad.
+ * Customer bill page backed by server-side ReportLab PDF generation.
  */
 export function CustomerBillPage() {
   const { id = "" } = useParams();
   const [searchParams] = useSearchParams();
   const autoPrint = searchParams.get("print") === "1";
   const printedRef = useRef(false);
+
+  const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [filename, setFilename] = useState<string>("customer_bill.pdf");
+  const [pdfLoading, setPdfLoading] = useState(false);
 
   const { data: assignment, isLoading } = useQuery({
     queryKey: ["assignments", "detail", id],
@@ -34,41 +35,6 @@ export function CustomerBillPage() {
     enabled: Boolean(customerId),
   });
 
-  const { data: allCustAssignments } = useQuery({
-    queryKey: ["assignments", "by-customer", customerId],
-    queryFn: () =>
-      resourceServices.assignments.list({
-        customer_id: customerId as string,
-        page_size: 50,
-      }),
-    enabled: Boolean(customerId),
-  });
-
-  const { data: locations } = useQuery({
-    queryKey: ["locations", "all"],
-    queryFn: () => resourceServices.locations.list({ page_size: 100 }),
-    staleTime: 60_000,
-  });
-
-  const { data: employees } = useQuery({
-    queryKey: ["employees", "all"],
-    queryFn: () => resourceServices.employees.list({ page_size: 100 }),
-    staleTime: 60_000,
-  });
-
-  const employeeMap = (employees?.items ?? []).reduce<
-    Record<string, { name: string; category?: string; code?: string }>
-  >((acc, emp) => {
-    acc[emp.id] = { name: emp.name, category: emp.category, code: emp.code };
-    return acc;
-  }, {});
-
-  const { data: settings } = useQuery({
-    queryKey: ["settings", "website"],
-    queryFn: () => settingsService.getWebsite(),
-    staleTime: 300_000,
-  });
-
   const canGenerateBill = Boolean(
     assignment &&
       (assignment.end_date ||
@@ -76,23 +42,46 @@ export function CustomerBillPage() {
         assignment.status === "replaced")
   );
 
-  // Allocate (or reuse) the bill number — idempotent on the backend.
-  const { data: billData } = useQuery({
-    queryKey: ["assignment-bill-no", id],
-    queryFn: () => http.post<{ bill_no: number }>(endpoints.assignments.issueBill(id)),
-    enabled: Boolean(id) && canGenerateBill,
-  });
-
-  // When reached via the "Bill" link in Reports (?print=1), open the print
-  // dialog automatically once the bill content + number are ready.
   useEffect(() => {
-    if (!autoPrint || printedRef.current || !canGenerateBill) return;
-    if (!assignment || !customer || !billData) return;
+    if (!id || !canGenerateBill) {
+      setPdfBlob(null);
+      setPdfUrl(null);
+      return;
+    }
+
+    let cancelled = false;
+    let createdUrl: string | null = null;
+    setPdfLoading(true);
+
+    fetchAuthBlob(`/assignments/${id}/bill-pdf`, { inline: true })
+      .then(({ blob, filename: serverName }) => {
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(blob);
+        setPdfBlob(blob);
+        setPdfUrl(createdUrl);
+        setFilename(serverName);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          toast.error("Failed to generate customer bill PDF");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setPdfLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [id, canGenerateBill]);
+
+  useEffect(() => {
+    if (!autoPrint || printedRef.current || !pdfBlob) return;
     printedRef.current = true;
-    // Small delay so the signature image / layout settle before printing.
-    const t = setTimeout(() => window.print(), 500);
-    return () => clearTimeout(t);
-  }, [autoPrint, canGenerateBill, assignment, customer, billData]);
+    const t = window.setTimeout(() => printPdfBlob(pdfBlob), 350);
+    return () => window.clearTimeout(t);
+  }, [autoPrint, pdfBlob]);
 
   if (isLoading) {
     return (
@@ -129,20 +118,6 @@ export function CustomerBillPage() {
     );
   }
 
-  const branch = locations?.items.find((b) => b.id === assignment.location_id) ?? null;
-  const authorizedSignatureUrl = settings?.authorized_signature?.url ?? null;
-
-  const targetMonth = String(assignment.start_date).slice(0, 7);
-  const matchingAssignments = (allCustAssignments?.items ?? []).filter(
-    (a) =>
-      a.customer_id === assignment.customer_id &&
-      a.status !== "cancelled" &&
-      (Boolean(a.end_date) || a.status === "completed" || a.status === "replaced") &&
-      (String(a.start_date).slice(0, 7) === targetMonth ||
-        (a.end_date && String(a.end_date).slice(0, 7) === targetMonth))
-  );
-  matchingAssignments.sort((a, b) => (a.start_date > b.start_date ? 1 : -1));
-
   return (
     <div className="space-y-5">
       <Helmet>
@@ -151,32 +126,42 @@ export function CustomerBillPage() {
 
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <BackLink />
-        <Button onClick={() => window.print()}>
-          <Printer className="mr-2 h-4 w-4" />
-          Print Bill
-        </Button>
-      </div>
-
-      <div className="overflow-x-auto rounded-2xl bg-muted/40 p-3 sm:p-5">
-        <div className="flex justify-center">
-          <div className="print-target shadow-lg">
-            <CustomerBillForm
-              billNo={billData?.bill_no ?? assignment.bill_no}
-              customer={customer}
-              assignment={assignment}
-              assignments={matchingAssignments.length > 0 ? matchingAssignments : [assignment]}
-              branch={branch}
-              authorizedSignatureUrl={authorizedSignatureUrl}
-              employeeMap={employeeMap}
-            />
-          </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            disabled={!pdfBlob || pdfLoading}
+            onClick={() => pdfBlob && printPdfBlob(pdfBlob)}
+          >
+            <Printer className="mr-2 h-4 w-4" />
+            Print Bill
+          </Button>
+          <Button
+            disabled={pdfLoading}
+            onClick={() => downloadAuthFile(`/assignments/${id}/bill-pdf`, {}, filename)}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            Download PDF
+          </Button>
         </div>
       </div>
 
-      <p className="no-print text-center text-xs text-muted-foreground">
-        Tip: in the print dialog choose <strong>Save as PDF</strong> and set margins to{" "}
-        <strong>None</strong> for the cleanest result.
-      </p>
+      <div className="rounded-2xl bg-muted/40 p-3 sm:p-5">
+        {pdfLoading ? (
+          <div className="flex h-[75vh] items-center justify-center rounded-lg border bg-card text-sm text-muted-foreground">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Loading bill PDF…
+          </div>
+        ) : pdfUrl ? (
+          <iframe
+            src={pdfUrl}
+            title={`Bill — ${customer.name}`}
+            className="h-[78vh] w-full rounded-lg border bg-white shadow-lg"
+          />
+        ) : (
+          <div className="flex h-48 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
+            Unable to preview PDF. Click Download PDF above.
+          </div>
+        )}
+      </div>
     </div>
   );
 }

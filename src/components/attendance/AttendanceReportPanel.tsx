@@ -19,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { downloadAttendanceReportPdf } from "@/lib/attendance-report-export";
+import { downloadAuthFile } from "@/lib/download";
 import {
   currentMonthIST,
   formatAttendanceWindowIST,
@@ -200,7 +200,15 @@ export function AttendanceReportPanel() {
         </div>
         <Button
           className="ml-auto"
-          onClick={() => slip && downloadAttendanceReportPdf(slip)}
+          onClick={() =>
+            slip &&
+            employeeId &&
+            void downloadAuthFile(
+              "/payroll/attendance/statement/pdf",
+              { employee_id: employeeId, month },
+              `attendance_${slip.employee.code || slip.employee.name}_${month}.pdf`
+            )
+          }
           disabled={!slip}
         >
           <FileDown className="mr-2 h-4 w-4" /> Download PDF

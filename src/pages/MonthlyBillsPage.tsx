@@ -36,7 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { downloadMonthlyBillsXlsx } from "@/lib/monthly-bill-export";
+import { downloadAuthFile } from "@/lib/download";
 import { GeneralBillViewDialog } from "@/components/documents/GeneralBillViewDialog";
 import { formatDateWithTime } from "@/components/documents/document-utils";
 import type { Customer } from "@/types/models";
@@ -192,16 +192,23 @@ export function MonthlyBillsPage() {
     }
   }
 
-  function handleDownloadExcel() {
+  async function handleDownloadExcel() {
     if (!bills.length) {
       toast.error("No bill records to export for this period");
       return;
     }
-    try {
-      downloadMonthlyBillsXlsx(data?.period?.label ?? derivedMonth, bills);
+    const ok = await downloadAuthFile(
+      "/billing/monthly/excel",
+      {
+        month: derivedMonth,
+        start_date: startDate,
+        end_date: endDate,
+        location_id: branch === "all" ? undefined : branch,
+      },
+      `general_bills_${startDate || derivedMonth}.xlsx`
+    );
+    if (ok) {
       toast.success("General bills exported to Excel (.xlsx)");
-    } catch {
-      toast.error("Failed to export Excel file");
     }
   }
 
@@ -625,6 +632,12 @@ export function MonthlyBillsPage() {
         bill={selectedBill}
         onClose={() => setSelectedBill(null)}
         authorizedSignatureUrl={authorizedSignatureUrl}
+        periodParams={{
+          month: derivedMonth,
+          start_date: startDate,
+          end_date: endDate,
+          location_id: branch === "all" ? undefined : branch,
+        }}
       />
     </div>
   );

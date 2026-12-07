@@ -17,8 +17,6 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { staffAdminService } from "@/services/staff-portal.service";
-import { resourceServices } from "@/services/resources";
-import { fetchAllPages } from "@/config/resources/branch-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,10 +25,7 @@ import {
   PLACE_LABEL,
 } from "@/components/common/AssignmentProgress";
 import { PushDispatchModal } from "@/components/notifications/PushDispatchModal";
-import {
-  downloadDeploymentReportPdf,
-  type EmployeeContactInfo,
-} from "@/lib/deployment-report-export";
+import { downloadAuthFile } from "@/lib/download";
 import type { Assignment, DeploymentBranch } from "@/types/models";
 
 const SHIFT_LABEL: Record<string, string> = {
@@ -59,36 +54,12 @@ export function StaffDeploymentPage() {
     staleTime: 30_000,
   });
 
-  // Employees carry address / phone / alt_phone — joined into the PDF report,
-  // because the deployment payload's available_staff omits these contact fields.
-  const { data: employeesData } = useQuery({
-    queryKey: ["employees", "for-deployment-report"],
-    queryFn: () => fetchAllPages(resourceServices.employees.list),
-    staleTime: 60_000,
-  });
-
-  const employeeMap = useMemo(() => {
-    const map = new Map<string, EmployeeContactInfo>();
-    for (const e of employeesData ?? []) {
-      map.set(e.id, {
-        code: e.code,
-        category: e.category,
-        phone: e.phone,
-        alt_phone: e.alt_phone,
-        address: e.address,
-        city: e.city,
-        pincode: e.pincode,
-      });
-    }
-    return map;
-  }, [employeesData]);
-
   const totals = data?.totals;
   const branches = data?.branches ?? [];
 
   const downloadReport = () => {
     if (!data?.totals) return;
-    downloadDeploymentReportPdf({ branches: data.branches, totals: data.totals, employeeMap });
+    void downloadAuthFile("/assignments/deployment/pdf", {}, "staff_deployment_report.pdf");
   };
 
   const deployedPct = totals?.total_staff

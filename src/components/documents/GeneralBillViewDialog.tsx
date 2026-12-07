@@ -1,145 +1,152 @@
-import { useRef, useState } from "react";
-import { toPng } from "html-to-image";
+import { useEffect, useState } from "react";
 import { Download, Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { downloadAuthFile, fetchAuthBlob, printPdfBlob } from "@/lib/download";
 import type { MonthlyBillGroup } from "@/services/billing.service";
-import { GeneralBillSheet } from "./GeneralBillSheet";
 
-import { formatBillNo } from "@/lib/utils";
-
-interface GeneralBillViewDialogProps {
+interface Props {
   bill: MonthlyBillGroup | null;
   onClose: () => void;
   authorizedSignatureUrl?: string | null;
+  periodParams?: {
+    month?: string;
+    start_date?: string;
+    end_date?: string;
+    location_id?: string;
+  };
 }
 
-export function GeneralBillViewDialog({
-  bill,
-  onClose,
-  authorizedSignatureUrl,
-}: GeneralBillViewDialogProps) {
-  const [downloading, setDownloading] = useState(false);
-  const sheetRef = useRef<HTMLDivElement>(null);
+export function GeneralBillViewDialog({ bill, onClose, periodParams }: Props) {
+  const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [filename, setFilename] = useState<string>("bill.pdf");
+  const [loading, setLoading] = useState(false);
 
-  const handlePrint = () => {
-    if (!sheetRef.current) {
-      window.print();
+  const queryParams = bill
+    ? {
+        month: periodParams?.month,
+        start_date: periodParams?.start_date ?? bill.start_date,
+        end_date: periodParams?.end_date ?? bill.end_date,
+        location_id: periodParams?.location_id ?? bill.location_id,
+        customer_id: bill.customer_id,
+      }
+    : null;
+
+  useEffect(() => {
+    if (!bill || !queryParams) {
+      setPdfBlob(null);
+      setPdfUrl(null);
       return;
     }
-    // Print specifically this bill sheet inside an iframe or native window
-    const node = sheetRef.current;
-    const iframe = document.createElement("iframe");
-    iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
-    document.body.appendChild(iframe);
-    const doc = iframe.contentWindow!.document;
-    doc.open();
-    doc.write(`
-      <!doctype html>
-      <html>
-        <head>
-          <title>Bill - ${bill?.customer_name || "Customer"}</title>
-          <style>
-            @page { size: portrait; margin: 10mm; }
-            body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 0; background: #fff; color: #111; }
-            .bill-sheet { width: 100% !important; max-width: 152mm; margin: 0 auto; min-height: auto !important; box-shadow: none !important; }
-            table { width: 100%; border-collapse: collapse; }
-            th, td { border: 1px solid #000; padding: 6px 8px; font-size: 11px; }
-            th { background-color: #f3f4f6; }
-          </style>
-          <link rel="stylesheet" href="/src/index.css">
-        </head>
-        <body>
-          <div class="print-container">
-            ${node.outerHTML}
-          </div>
-        </body>
-      </html>
-    `);
-    doc.close();
 
-    setTimeout(() => {
-      iframe.contentWindow!.focus();
-      iframe.contentWindow!.print();
-      setTimeout(() => iframe.remove(), 1000);
-    }, 400);
-  };
+    let cancelled = false;
+    let createdUrl: string | null = null;
+    setLoading(true);
+    setPdfBlob(null);
+    setPdfUrl(null);
 
-  const handleDownloadImage = async () => {
-    if (!sheetRef.current || !bill) return;
-    setDownloading(true);
-    try {
-      const dataUrl = await toPng(sheetRef.current, {
-        pixelRatio: 2.5,
-        backgroundColor: "#ffffff",
-        cacheBust: true,
+    fetchAuthBlob("/billing/monthly/pdf", { ...queryParams, inline: true })
+      .then(({ blob, filename: serverName }) => {
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(blob);
+        setPdfBlob(blob);
+        setPdfUrl(createdUrl);
+        setFilename(serverName);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          toast.error("Failed to load bill PDF from server");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
-      const link = document.createElement("a");
-      const cleanName = (bill.customer_name || "Client").replace(/\s+/g, "_");
-      const billTag = bill.bill_no_formatted ?? (bill.bill_no != null ? formatBillNo(bill.bill_no) : "SSN");
-      link.download = `Bill_${cleanName}_${billTag}.png`;
-      link.href = dataUrl;
-      link.click();
-      toast.success("Bill downloaded as high-resolution image.");
-    } catch (err) {
-      console.error("Failed to download bill image:", err);
-      toast.error("Could not download bill image.");
-    } finally {
-      setDownloading(false);
-    }
-  };
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [
+    bill?.customer_id,
+    bill?.start_date,
+    bill?.end_date,
+    bill?.location_id,
+    periodParams?.month,
+    periodParams?.start_date,
+    periodParams?.end_date,
+    periodParams?.location_id,
+  ]);
+
+  if (!bill) return null;
+
+  const billLabel = bill.bill_no_formatted ? `#${bill.bill_no_formatted}` : "Auto-numbered";
+  const periodLabel =
+    periodParams?.start_date && periodParams?.end_date
+      ? `${periodParams.start_date} to ${periodParams.end_date}`
+      : bill.start_date && bill.end_date
+      ? `${bill.start_date} to ${bill.end_date}`
+      : periodParams?.month || "";
 
   return (
-    <Dialog open={Boolean(bill)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-3xl max-h-[94vh] overflow-y-auto p-4 sm:p-6 bg-muted/20">
-        <DialogHeader className="no-print flex flex-row items-center justify-between pb-3 border-b border-border">
+    <Dialog open={!!bill} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-4xl max-h-[95vh] overflow-y-auto bg-background p-4 sm:p-6">
+        <DialogHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b pb-3">
           <div>
-            <DialogTitle className="text-base font-bold">
-              General Bill — {bill?.customer_name}
-            </DialogTitle>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Official printed pad format with itemized duty details &amp; signatures.
-            </p>
+            <DialogTitle>General Bill Preview — {bill.customer_name}</DialogTitle>
+            <DialogDescription>
+              Bill {billLabel}
+              {periodLabel ? ` · Period: ${periodLabel}` : ""} · Server-generated official PDF
+            </DialogDescription>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 pr-6">
             <Button
               size="sm"
               variant="outline"
-              onClick={handleDownloadImage}
-              disabled={downloading}
-              className="h-8 text-xs gap-1.5"
+              disabled={!pdfBlob || loading}
+              onClick={() => pdfBlob && printPdfBlob(pdfBlob)}
             >
-              {downloading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Download className="h-3.5 w-3.5" />
-              )}
-              Download PDF / PNG
-            </Button>
-            <Button size="sm" onClick={handlePrint} className="h-8 text-xs gap-1.5">
-              <Printer className="h-3.5 w-3.5" />
+              <Printer className="mr-1.5 h-3.5 w-3.5" />
               Print Bill
+            </Button>
+            <Button
+              size="sm"
+              disabled={loading || !queryParams}
+              onClick={() =>
+                queryParams &&
+                downloadAuthFile("/billing/monthly/pdf", queryParams, filename)
+              }
+            >
+              <Download className="mr-1.5 h-3.5 w-3.5" />
+              Download PDF
             </Button>
           </div>
         </DialogHeader>
 
-        {bill && (
-          <div className="py-4 flex justify-center overflow-x-auto">
-            <div className="shadow-xl rounded-sm">
-              <GeneralBillSheet
-                ref={sheetRef}
-                bill={bill}
-                authorizedSignatureUrl={authorizedSignatureUrl}
-              />
+        <div className="py-2">
+          {loading ? (
+            <div className="flex h-[70vh] items-center justify-center rounded-lg border bg-muted/20 text-sm text-muted-foreground">
+              <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generating official PDF from server…
             </div>
-          </div>
-        )}
+          ) : pdfUrl ? (
+            <iframe
+              src={pdfUrl}
+              title={`Bill ${billLabel}`}
+              className="h-[72vh] w-full rounded-lg border bg-white shadow-sm"
+            />
+          ) : (
+            <div className="flex h-48 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
+              Unable to preview PDF. Try Download PDF above.
+            </div>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );
