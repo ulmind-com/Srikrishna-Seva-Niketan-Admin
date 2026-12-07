@@ -43,12 +43,13 @@ import { reportsService } from "@/services/reports.service";
 
 const rupee = (n?: number | null) => `₹${(n ?? 0).toLocaleString("en-IN")}`;
 
-function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
+function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: string }) {
   return (
     <Card>
       <CardContent className="p-4">
         <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
         <p className={`mt-1 text-2xl font-bold ${tone ?? ""}`}>{value}</p>
+        {sub ? <p className="mt-1 text-[11px] text-muted-foreground">{sub}</p> : null}
       </CardContent>
     </Card>
   );
@@ -429,7 +430,12 @@ export function ReportsPage() {
             <Stat label="Total Duties" value={duties.data?.summary.total_duties ?? "—"} />
             <Stat label="Client Billed" value={rupee(duties.data?.summary.total_billed)} tone="text-success" />
             <Stat label="Staff Payout" value={rupee(duties.data?.summary.total_staff_payout)} tone="text-destructive" />
-            <Stat label="Expenses" value={rupee(duties.data?.summary.total_expenses)} tone="text-destructive" />
+            <Stat
+              label="Total Expenses"
+              value={rupee(duties.data?.summary.total_expenses)}
+              sub={`Duty: ${rupee(duties.data?.summary.duty_expenses ?? 0)} · Office/Other: ${rupee(duties.data?.summary.operating_expenses ?? 0)}`}
+              tone="text-destructive"
+            />
             <Stat
               label="Net Profit"
               value={rupee(duties.data?.summary.total_profit)}
@@ -523,6 +529,48 @@ export function ReportsPage() {
               </CardContent>
             </Card>
           </div>
+
+          {/* Operating / Office / Fuel / Travel / Food Expenses in period */}
+          {(duties.data?.operating_expenses_items?.length ?? 0) > 0 && (
+            <Card className="border-amber-500/30 bg-amber-500/5">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center justify-between">
+                  <span>Operating, Office, Travel &amp; Staff Expenses ({duties.data?.operating_expenses_items?.length ?? 0})</span>
+                  <span className="text-rose-500 font-bold">{rupee(duties.data?.summary.operating_expenses ?? 0)}</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Voucher</TableHead>
+                        <TableHead>Category</TableHead>
+                        <TableHead>Staff / Branch</TableHead>
+                        <TableHead>Note</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {(duties.data?.operating_expenses_items ?? []).map((ex) => (
+                        <TableRow key={ex.id}>
+                          <TableCell className="tabular-nums text-xs">{ex.date}</TableCell>
+                          <TableCell className="text-xs font-semibold text-amber-500">{ex.voucher_no || "EXP"}</TableCell>
+                          <TableCell className="capitalize text-xs font-medium">{ex.category}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {[ex.employee_name, ex.location_name].filter(Boolean).join(" · ") || "—"}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{ex.note || "—"}</TableCell>
+                          <TableCell className="text-right font-semibold text-rose-500 tabular-nums">{rupee(ex.amount)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Filter and Export Bar */}
           <Card>

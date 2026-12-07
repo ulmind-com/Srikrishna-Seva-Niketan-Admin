@@ -125,7 +125,12 @@ export interface DutyReportSummary {
   total_duties: number;
   total_billed: number;
   total_staff_payout: number;
+  duty_expenses?: number;
+  operating_expenses?: number;
+  operating_expenses_count?: number;
+  operating_expenses_by_category?: Record<string, number>;
   total_expenses: number;
+  gross_duty_profit?: number;
   total_profit: number;
   overall_margin_pct: number;
   prepaid_count: number;
@@ -136,8 +141,21 @@ export interface DutyReportSummary {
   postpaid_pending: number;
 }
 
+export interface OperatingExpenseReportItem {
+  id: string;
+  voucher_no?: string | null;
+  category: string;
+  amount: number;
+  date?: string | null;
+  employee_name?: string | null;
+  note?: string | null;
+  location_id: string;
+  location_name?: string | null;
+}
+
 export interface DutyReport {
   summary: DutyReportSummary;
+  operating_expenses_items?: OperatingExpenseReportItem[];
   items: DutyReportItem[];
 }
 

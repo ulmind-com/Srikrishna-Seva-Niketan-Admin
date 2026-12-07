@@ -180,6 +180,72 @@ export interface CreatedPaymentResponse {
   note?: string | null;
 }
 
+export interface ExpenseItem {
+  id: string;
+  voucher_no?: string | null;
+  category: string;
+  amount: number;
+  date: string;
+  mode: PaymentMode | string;
+  transaction_id?: string | null;
+  employee_id?: string | null;
+  employee_name?: string | null;
+  paid_by?: string | null;
+  location_id: string;
+  location_name?: string | null;
+  note?: string | null;
+  created_at?: string | null;
+}
+
+export interface ExpenseDailyRow {
+  date: string;
+  operating_amount: number;
+  duty_amount: number;
+  total_amount: number;
+  count: number;
+  items: {
+    id: string;
+    voucher_no?: string | null;
+    category: string;
+    employee_name?: string | null;
+    amount: number;
+    note?: string | null;
+    source: "operating" | "assignment" | string;
+  }[];
+}
+
+export interface ExpenseLedgerResponse {
+  summary: {
+    operating_total: number;
+    duty_expense_total: number;
+    combined_total: number;
+    count: number;
+    duty_count: number;
+    by_category: Record<string, number>;
+  };
+  daily_breakdown: ExpenseDailyRow[];
+  items: ExpenseItem[];
+  duty_expenses: {
+    assignment_id: string;
+    date: string;
+    customer_name: string;
+    employee_name: string;
+    location_name?: string | null;
+    amount: number;
+  }[];
+}
+
+export interface CreateExpensePayload {
+  category: string;
+  amount: number;
+  date?: string;
+  mode: PaymentMode;
+  transaction_id?: string;
+  employee_id?: string;
+  location_id?: string;
+  note?: string;
+}
+
 export interface CreatedStaffPaymentResponse {
   id: string;
   voucher_no?: string | null;
@@ -315,4 +381,23 @@ export const financeService = {
     mode?: string;
     search?: string;
   }) => http.get<PaymentHistoryResponse>(endpoints.payments.history, params),
+
+  expenseLedger: (params?: {
+    start_date?: string;
+    end_date?: string;
+    category?: string;
+    employee_id?: string;
+    mode?: string;
+    location_id?: string;
+    search?: string;
+  }) => http.get<ExpenseLedgerResponse>(endpoints.expenses.summary, params),
+
+  createExpense: (payload: CreateExpensePayload) =>
+    http.post<ExpenseItem>(endpoints.expenses.root, payload),
+
+  updateExpense: (id: string, payload: Partial<CreateExpensePayload>) =>
+    http.put<ExpenseItem>(endpoints.expenses.item(id), payload),
+
+  deleteExpense: (id: string) =>
+    http.del<{ success: boolean }>(endpoints.expenses.item(id)),
 };

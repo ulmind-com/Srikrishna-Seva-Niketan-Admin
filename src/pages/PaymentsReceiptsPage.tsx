@@ -30,9 +30,11 @@ import {
   financeService,
   type ClientLedgerRow,
   type ClientInvoiceEntry,
+  type ExpenseItem,
   type PaymentMode,
   type StaffLedgerRow,
 } from "@/services/finance.service";
+import { AddExpenseDialog } from "@/components/finance/AddExpenseDialog";
 import { downloadAuthFile } from "@/lib/download";
 import {
   currentMonthIST,
@@ -113,18 +115,18 @@ export function PaymentsReceiptsPage() {
   const monthRange = useMemo(() => currentMonthRangeIST(), []);
 
   const urlTab = searchParams.get("tab");
-  const initialTab: "client" | "staff" | "history" =
-    urlTab === "staff" || urlTab === "history" ? urlTab : "client";
+  const initialTab: "client" | "staff" | "expenses" | "history" =
+    urlTab === "staff" || urlTab === "expenses" || urlTab === "history" ? urlTab : "client";
 
-  const [activeTab, setActiveTabState] = useState<"client" | "staff" | "history">(initialTab);
+  const [activeTab, setActiveTabState] = useState<"client" | "staff" | "expenses" | "history">(initialTab);
   useEffect(() => {
     const t = searchParams.get("tab");
-    if (t === "client" || t === "staff" || t === "history") {
+    if (t === "client" || t === "staff" || t === "expenses" || t === "history") {
       setActiveTabState(t);
     }
   }, [searchParams]);
 
-  const setActiveTab = (t: "client" | "staff" | "history") => {
+  const setActiveTab = (t: "client" | "staff" | "expenses" | "history") => {
     setActiveTabState(t);
     setSearchParams({ tab: t }, { replace: true });
   };
@@ -224,11 +226,13 @@ export function PaymentsReceiptsPage() {
     [employeesListData]
   );
 
-  // Quick Client / Staff picker modal state
+  // Quick Client / Staff picker modal state & Expense modal state
   const [quickClientOpen, setQuickClientOpen] = useState(false);
   const [quickCustId, setQuickCustId] = useState("");
   const [quickStaffOpen, setQuickStaffOpen] = useState(false);
   const [quickEmpId, setQuickEmpId] = useState("");
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<ExpenseItem | null>(null);
 
   const clientLedgerQ = useQuery({
     queryKey: ["client-ledger", startDate, endDate, branch],
@@ -270,15 +274,41 @@ export function PaymentsReceiptsPage() {
     staleTime: 5_000,
   });
 
+  const expenseLedgerQ = useQuery({
+    queryKey: ["expenses-summary", startDate, endDate, branch, search],
+    queryFn: () =>
+      financeService.expenseLedger({
+        start_date: startDate || undefined,
+        end_date: endDate || undefined,
+        location_id: locParam,
+        search: search || undefined,
+      }),
+    enabled: validRange,
+    staleTime: 5_000,
+  });
+
+  const deleteExpenseMut = useMutation({
+    mutationFn: financeService.deleteExpense,
+    onSuccess: () => {
+      toast.success("Expense deleted");
+      invalidateAllFinance();
+    },
+    onError: (err: Error) => toast.error(err.message || "Failed to delete expense"),
+  });
+
   const invalidateAllFinance = () => {
     qc.invalidateQueries({ queryKey: ["client-ledger"] });
     qc.invalidateQueries({ queryKey: ["staff-ledger"] });
     qc.invalidateQueries({ queryKey: ["payment-history"] });
+    qc.invalidateQueries({ queryKey: ["expenses-summary"] });
+    qc.invalidateQueries({ queryKey: ["expenses"] });
     qc.invalidateQueries({ queryKey: ["monthly-bills"] });
     qc.invalidateQueries({ queryKey: ["payroll-run"] });
     qc.invalidateQueries({ queryKey: ["payslip"] });
+    qc.invalidateQueries({ queryKey: ["report"] });
     qc.invalidateQueries({ queryKey: ["reports"] });
     qc.invalidateQueries({ queryKey: ["assignments"] });
+    qc.invalidateQueries({ queryKey: ["dashboard"] });
   };
 
   const recordClientMut = useMutation({
@@ -392,6 +422,7 @@ export function PaymentsReceiptsPage() {
 
   const cSum = clientLedgerQ.data?.summary;
   const sSum = staffLedgerQ.data?.summary;
+  const eSum = expenseLedgerQ.data?.summary;
   const hSum = historyQ.data?.summary;
 
   return (
@@ -437,6 +468,17 @@ export function PaymentsReceiptsPage() {
                 }}
               >
                 <Plus className="mr-1.5 h-4 w-4" /> Pay Staff
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="border-amber-500/40 text-amber-500 hover:bg-amber-500/10"
+                onClick={() => {
+                  setEditingExpense(null);
+                  setExpenseModalOpen(true);
+                }}
+              >
+                <Plus className="mr-1.5 h-4 w-4" /> Add Expense
               </Button>
             </div>
           )}
@@ -560,8 +602,8 @@ export function PaymentsReceiptsPage() {
         </div>
       </div>
 
-      {/* Unified Client Collection + Staff Payout Control Dashboard */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Unified Client Collection + Staff Payout + Expenses Control Dashboard */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <KpiCard
           title="Client Received (আদায় হয়েছে)"
           value={inr(cSum?.total_received)}
@@ -590,16 +632,26 @@ export function PaymentsReceiptsPage() {
           tone="text-amber-500"
           icon={<Wallet className="h-5 w-5 text-amber-500" />}
         />
+        <KpiCard
+          title="Total Expenses (খরচা)"
+          value={inr(eSum?.combined_total)}
+          subtitle={`Office/Other: ${inr(eSum?.operating_total)} · Duty: ${inr(eSum?.duty_expense_total)}`}
+          tone="text-amber-500"
+          icon={<ArrowUpRight className="h-5 w-5 text-amber-500" />}
+        />
       </div>
 
       {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "client" | "staff" | "history")}>
-        <TabsList className="grid w-full max-w-xl grid-cols-3">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "client" | "staff" | "expenses" | "history")}>
+        <TabsList className="grid w-full max-w-2xl grid-cols-4">
           <TabsTrigger value="client" className="gap-1.5">
             <Receipt className="h-4 w-4" /> Client Receipts
           </TabsTrigger>
           <TabsTrigger value="staff" className="gap-1.5">
             <Users className="h-4 w-4" /> Staff Payments
+          </TabsTrigger>
+          <TabsTrigger value="expenses" className="gap-1.5">
+            <Wallet className="h-4 w-4" /> Expenses
           </TabsTrigger>
           <TabsTrigger value="history" className="gap-1.5">
             <History className="h-4 w-4" /> Payment History
@@ -1116,7 +1168,139 @@ export function PaymentsReceiptsPage() {
           </div>
         </TabsContent>
 
-        {/* ================= TAB 3: UNIFIED HISTORY ================= */}
+        {/* ================= TAB 3: OPERATING & STAFF EXPENSES ================= */}
+        <TabsContent value="expenses" className="mt-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {Object.entries(eSum?.by_category ?? {}).map(([cat, amt]) => (
+                <Badge key={cat} variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-500 capitalize">
+                  {cat}: {inr(amt)}
+                </Badge>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  void downloadAuthFile(
+                    "/expenses/ledger/pdf",
+                    {
+                      start_date: startDate || undefined,
+                      end_date: endDate || undefined,
+                      location_id: locParam,
+                    },
+                    `expense_statement_${startDate}_to_${endDate}.pdf`
+                  )
+                }
+              >
+                <Download className="mr-1.5 h-3.5 w-3.5" /> Statement PDF
+              </Button>
+              {can("payments:create") && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setEditingExpense(null);
+                    setExpenseModalOpen(true);
+                  }}
+                >
+                  <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Expense
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-border bg-card">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Date</th>
+                    <th className="px-3 py-3 font-medium">Voucher</th>
+                    <th className="px-3 py-3 font-medium">Category Head</th>
+                    <th className="px-3 py-3 font-medium">Staff / Branch</th>
+                    <th className="px-3 py-3 font-medium">Mode / Note</th>
+                    <th className="px-4 py-3 text-right font-medium">Amount</th>
+                    <th className="px-3 py-3 text-right font-medium">Slip / Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {expenseLedgerQ.isLoading ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center">
+                        <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
+                      </td>
+                    </tr>
+                  ) : (expenseLedgerQ.data?.items.length ?? 0) === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-muted-foreground">
+                        No operating, travel, food, fuel, or office expenses recorded for this range. Click &quot;Add Expense&quot; to record one.
+                      </td>
+                    </tr>
+                  ) : (
+                    expenseLedgerQ.data?.items.map((ex) => (
+                      <tr key={ex.id} className="hover:bg-muted/30">
+                        <td className="px-4 py-3 tabular-nums font-medium">
+                          {formatSlashDateIST(ex.date)}
+                        </td>
+                        <td className="px-3 py-3 font-semibold text-amber-500">
+                          {ex.voucher_no || "EXP"}
+                        </td>
+                        <td className="px-3 py-3">
+                          <Badge variant="secondary" className="capitalize">
+                            {ex.category}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-3 text-xs">
+                          <p className="font-medium">{ex.employee_name || "Office / General"}</p>
+                          <p className="text-muted-foreground">{ex.location_name || "Branch"}</p>
+                        </td>
+                        <td className="px-3 py-3 text-xs text-muted-foreground">
+                          <span className="uppercase font-medium text-foreground">
+                            {String(ex.mode || "cash").replace(/_/g, " ")}
+                          </span>
+                          {ex.transaction_id ? ` · ${ex.transaction_id}` : ""}
+                          {ex.note ? <p className="mt-0.5 text-muted-foreground">{ex.note}</p> : null}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums font-bold text-rose-500">
+                          -{inr(ex.amount)}
+                        </td>
+                        <td className="px-3 py-3 text-right space-x-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs"
+                            onClick={() =>
+                              void downloadAuthFile(
+                                `/expenses/${ex.id}/voucher-pdf`,
+                                {},
+                                `${ex.voucher_no || "expense-voucher"}.pdf`
+                              )
+                            }
+                          >
+                            <Download className="mr-1 h-3 w-3" /> Slip PDF
+                          </Button>
+                          {can("payments:delete") && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 px-2 text-rose-500 hover:text-rose-600"
+                              onClick={() => deleteExpenseMut.mutate(ex.id)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* ================= TAB 4: UNIFIED HISTORY ================= */}
         <TabsContent value="history" className="mt-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -1276,6 +1460,21 @@ export function PaymentsReceiptsPage() {
                                   `/payments/staff/${t.id}/voucher-pdf`,
                                   {},
                                   `${t.ref_no || "voucher"}.pdf`
+                                )
+                              }
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                          {t.kind === "expense" && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                void downloadAuthFile(
+                                  `/expenses/${t.id}/voucher-pdf`,
+                                  {},
+                                  `${t.ref_no || "expense-voucher"}.pdf`
                                 )
                               }
                             >
@@ -1695,6 +1894,17 @@ export function PaymentsReceiptsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AddExpenseDialog
+        open={expenseModalOpen}
+        onOpenChange={setExpenseModalOpen}
+        locations={locations}
+        employees={allVerifiedStaff}
+        isSuperuser={user?.is_superuser}
+        defaultLocationId={branch !== "all" ? branch : undefined}
+        editingExpense={editingExpense}
+        onSuccess={invalidateAllFinance}
+      />
     </div>
   );
 }

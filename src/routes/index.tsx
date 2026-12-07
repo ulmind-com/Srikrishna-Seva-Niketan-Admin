@@ -16,8 +16,8 @@ import {
   EmployeesPage,
   CustomersPage,
   AssignmentsPage,
-  ExpensesPage,
 } from "@/pages/resource-pages";
+import { ExpensesPage } from "@/pages/ExpensesPage";
 import { EmployeeIdCardPage } from "@/pages/EmployeeIdCardPage";
 import { EmployeeDocumentsPage } from "@/pages/EmployeeDocumentsPage";
 import { StaffVerificationPage } from "@/pages/StaffVerificationPage";

@@ -122,7 +122,11 @@ export const endpoints = {
     monthly: "/billing/monthly",
     issueMonthly: "/billing/monthly/issue",
   },
-  expenses: { root: "/expenses" },
+  expenses: {
+    root: "/expenses",
+    summary: "/expenses/summary",
+    item: (id: string) => `/expenses/${id}`,
+  },
   payments: {
     root: "/payments",
     clientLedger: "/payments/client-ledger",
