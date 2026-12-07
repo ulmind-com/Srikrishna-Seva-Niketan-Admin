@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { billingService, type MonthlyBillGroup } from "@/services/billing.service";
 import { resourceServices } from "@/services/resources";
+import { fetchAllPages } from "@/config/resources/branch-field";
 import { settingsService } from "@/services/settings.service";
 import { formatBillNo } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -87,7 +88,7 @@ export function MonthlyBillsPage() {
   // Customers list for customer dropdown / search
   const { data: customersData } = useQuery({
     queryKey: ["customers", "all-list"],
-    queryFn: () => resourceServices.customers.list({ page_size: 150 }),
+    queryFn: () => fetchAllPages(resourceServices.customers.list),
     staleTime: 60_000,
   });
 
@@ -100,7 +101,7 @@ export function MonthlyBillsPage() {
   const authorizedSignatureUrl = settings?.authorized_signature?.url ?? null;
 
   // Filter customers based on branch and search
-  const allCustomers = customersData?.items ?? [];
+  const allCustomers = customersData ?? [];
   const filteredCustomerOptions = useMemo(() => {
     const q = customerSearch.trim().toLowerCase();
     return allCustomers
@@ -170,7 +171,11 @@ export function MonthlyBillsPage() {
       startDate,
       endDate
     );
-    return { ...b, bill_no: res.bill_no };
+    return {
+      ...b,
+      bill_no: res.bill_no,
+      bill_no_formatted: res.bill_no_formatted ?? formatBillNo(res.bill_no),
+    };
   }
 
   /** View & Print single customer bill in the official printed bill pad format. */
@@ -193,7 +198,7 @@ export function MonthlyBillsPage() {
       return;
     }
     try {
-      downloadMonthlyBillsXlsx(derivedMonth, bills);
+      downloadMonthlyBillsXlsx(data?.period?.label ?? derivedMonth, bills);
       toast.success("General bills exported to Excel (.xlsx)");
     } catch {
       toast.error("Failed to export Excel file");
@@ -455,9 +460,9 @@ export function MonthlyBillsPage() {
                       </TableCell>
                       <TableCell className="text-center">
                         <div className="flex flex-col items-center gap-1">
-                          {b.bill_no != null ? (
+                          {(b.bill_no_formatted || b.bill_no != null) ? (
                             <Badge variant="outline" className="font-mono">
-                              #{formatBillNo(b.bill_no)}
+                              #{b.bill_no_formatted ?? formatBillNo(b.bill_no)}
                             </Badge>
                           ) : (
                             <span className="text-xs text-muted-foreground">—</span>
@@ -548,7 +553,14 @@ export function MonthlyBillsPage() {
                                           li.to,
                                           li.to_time ?? (li.is_ongoing ? null : li.end_time)
                                         )}
-                                        {li.is_ongoing ? " (Till Date)" : ""}
+                                        {li.is_ongoing && (
+                                          <Badge
+                                            variant="secondary"
+                                            className="ml-1.5 text-[10px] px-1.5 py-0 bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
+                                          >
+                                            Ongoing
+                                          </Badge>
+                                        )}
                                       </td>
                                       <td className="py-2 text-center font-semibold">
                                         {li.days}

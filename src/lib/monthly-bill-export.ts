@@ -189,7 +189,7 @@ export function downloadMonthlyBillsXlsx(month: string, bills: MonthlyBillGroup[
   // Sheet 1: Customer Summary
   const summaryRows = bills.map((b, idx) => ({
     "Sl No": idx + 1,
-    "Bill No": b.bill_no != null ? formatBillNo(b.bill_no) : "(unissued)",
+    "Bill No": b.bill_no_formatted ?? (b.bill_no != null ? formatBillNo(b.bill_no) : "(unissued)"),
     Month: month,
     "Customer / Patient Name": b.customer_name,
     "Customer Phone": [b.customer_phone, b.customer_alt_phone].filter(Boolean).join(" / "),
@@ -224,7 +224,7 @@ export function downloadMonthlyBillsXlsx(month: string, bills: MonthlyBillGroup[
     b.line_items.forEach((li) => {
       breakdownRows.push({
         "Sl No": rowIdx++,
-        "Bill No": b.bill_no != null ? formatBillNo(b.bill_no) : "(unissued)",
+        "Bill No": b.bill_no_formatted ?? (b.bill_no != null ? formatBillNo(b.bill_no) : "(unissued)"),
         Month: month,
         "Customer Name": b.customer_name,
         "Attendant / Staff Name": li.employee_name || b.employee_name,

@@ -82,7 +82,8 @@ export function GeneralBillViewDialog({
       });
       const link = document.createElement("a");
       const cleanName = (bill.customer_name || "Client").replace(/\s+/g, "_");
-      link.download = `Bill_${cleanName}_${bill.bill_no != null ? formatBillNo(bill.bill_no) : "SSN"}.png`;
+      const billTag = bill.bill_no_formatted ?? (bill.bill_no != null ? formatBillNo(bill.bill_no) : "SSN");
+      link.download = `Bill_${cleanName}_${billTag}.png`;
       link.href = dataUrl;
       link.click();
       toast.success("Bill downloaded as high-resolution image.");

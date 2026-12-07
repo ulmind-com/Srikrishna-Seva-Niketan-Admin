@@ -50,6 +50,7 @@ export interface MonthlyBillGroup {
   outstanding_amount?: number;
   payment_status?: "paid" | "partial" | "pending" | string;
   bill_no?: number | null;
+  bill_no_formatted?: string | null;
 }
 
 export interface MonthlyBillsResponse {
@@ -88,7 +89,7 @@ export const billingService = {
     start_date?: string,
     end_date?: string
   ) =>
-    http.post<{ bill_no: number }>(endpoints.billing.issueMonthly, {
+    http.post<{ bill_no: number; bill_no_formatted?: string | null }>(endpoints.billing.issueMonthly, {
       month,
       customer_id,
       employee_id,

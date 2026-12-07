@@ -3,9 +3,6 @@ import type { MonthlyBillGroup, MonthlyBillLineItem } from "@/services/billing.s
 import { formatBillNo } from "@/lib/utils";
 import { ORG_LOGO, ORG_NAME, formatDate, formatDateWithTime, formatTime12h } from "./document-utils";
 
-const FALLBACK_LINE = "ARAMBAGH ★ 712601";
-const FALLBACK_MOB = "9239701265";
-
 const inr = (n?: number | null) => (n != null ? n.toLocaleString("en-IN") : "");
 
 const SHIFT_TITLE: Record<string, string> = {
@@ -50,10 +47,12 @@ interface GeneralBillSheetProps {
 
 export const GeneralBillSheet = React.forwardRef<HTMLDivElement, GeneralBillSheetProps>(
   ({ bill, billDate, authorizedSignatureUrl }, ref) => {
-    const headerLine = bill.branch_city
-      ? `${bill.branch_city.toUpperCase()} ★ ${bill.branch_pincode || "712601"}`
-      : FALLBACK_LINE;
-    const mob = bill.branch_phone || FALLBACK_MOB;
+    const headerCity = bill.branch_city || bill.location_name || "";
+    const headerLine = [headerCity.toUpperCase(), bill.branch_pincode]
+      .filter(Boolean)
+      .join(" ★ ");
+    const mob = bill.branch_phone || "";
+    const displayBillNo = bill.bill_no_formatted ?? formatBillNo(bill.bill_no);
 
     const minRows = 3;
     const emptyRowsCount = Math.max(0, minRows - bill.line_items.length);
@@ -76,14 +75,14 @@ export const GeneralBillSheet = React.forwardRef<HTMLDivElement, GeneralBillShee
           <h1 className="mt-1 text-[21px] font-extrabold leading-tight tracking-tight">
             {ORG_NAME.toUpperCase()}
           </h1>
-          <p className="text-[12px] font-bold tracking-wide">{headerLine}</p>
-          <p className="text-[12px] font-semibold">Mob.: {mob}</p>
+          {headerLine && <p className="text-[12px] font-bold tracking-wide">{headerLine}</p>}
+          {mob && <p className="text-[12px] font-semibold">Mob.: {mob}</p>}
         </div>
 
         {/* ---- No. / Date ---- */}
         <div className="mt-4 flex items-end justify-between text-[13px]">
           <p>
-            No. – <span className="ml-1 font-bold">{formatBillNo(bill.bill_no)}</span>
+            No. – <span className="ml-1 font-bold">{displayBillNo}</span>
           </p>
           <p>
             Date{" "}
@@ -134,7 +133,7 @@ export const GeneralBillSheet = React.forwardRef<HTMLDivElement, GeneralBillShee
               const dateRangeStr = `${formatDateWithTime(item.from, fromTime)} → ${formatDateWithTime(
                 item.to,
                 toTime
-              )}${item.is_ongoing ? " (Till Date)" : ""}`;
+              )}${item.is_ongoing ? " (Ongoing)" : ""}`;
 
               let note: string | null = null;
               if (item.is_replacement) {
