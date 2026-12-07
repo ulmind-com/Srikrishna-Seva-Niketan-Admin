@@ -134,16 +134,25 @@ export const GeneralBillSheet = React.forwardRef<HTMLDivElement, GeneralBillShee
                 item.to,
                 toTime
               )}${item.is_ongoing ? " (Ongoing)" : ""}`;
+              const hasEarlierStart =
+                Boolean(item.assignment_start_date) &&
+                String(item.assignment_start_date) < item.from;
 
               let note: string | null = null;
-              if (item.is_replacement) {
-                const prev = item.replacement_for_employee_name || "previous staff";
-                const reason = item.replacement_reason ? ` — Reason: ${item.replacement_reason}` : "";
-                note = `Substitute / Replacement for ${prev}${reason}`;
-              } else if (item.replaced_by_employee_name) {
+              if (item.replaced_by_employee_name) {
                 const next = item.replaced_by_employee_name;
+                const hDate = item.assignment_end_date || item.to;
+                const hTime = item.assignment_end_time || item.to_time || item.end_time;
+                const hWhen = formatDateWithTime(hDate, hTime);
                 const reason = item.replacement_reason ? ` — Reason: ${item.replacement_reason}` : "";
-                note = `Replaced by ${next}${reason}`;
+                note = `Replaced by ${next} on ${hWhen}${reason}`;
+              } else if (item.is_replacement) {
+                const prev = item.replacement_for_employee_name || "previous staff";
+                const hDate = item.assignment_start_date || item.from;
+                const hTime = item.assignment_start_time || fromTime;
+                const hWhen = formatDateWithTime(hDate, hTime);
+                const reason = item.replacement_reason ? ` — Reason: ${item.replacement_reason}` : "";
+                note = `Replacement for ${prev} from ${hWhen}${reason}`;
               }
 
               return (
@@ -160,6 +169,12 @@ export const GeneralBillSheet = React.forwardRef<HTMLDivElement, GeneralBillShee
                       <p>
                         <span className="font-bold text-gray-900">Dates:</span> {dateRangeStr}
                       </p>
+                      {hasEarlierStart && (
+                        <p className="text-[10.5px] text-gray-600">
+                          <span className="font-semibold text-gray-800">Duty Started:</span>{" "}
+                          {formatDateWithTime(item.assignment_start_date, item.assignment_start_time)}
+                        </p>
+                      )}
                       <p>
                         <span className="font-bold text-gray-900">Timing:</span> {timing}{" "}
                         {shiftName && (

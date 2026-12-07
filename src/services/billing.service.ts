@@ -19,6 +19,10 @@ export interface MonthlyBillLineItem {
   daily_rate: number;
   amount: number;
   is_ongoing?: boolean;
+  assignment_start_date?: string | null;
+  assignment_start_time?: string | null;
+  assignment_end_date?: string | null;
+  assignment_end_time?: string | null;
   is_replacement?: boolean;
   replacement_reason?: string | null;
   replacement_for_employee_name?: string | null;

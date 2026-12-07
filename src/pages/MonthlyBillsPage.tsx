@@ -542,6 +542,26 @@ export function MonthlyBillsPage() {
                                             </span>
                                           )}
                                         </div>
+                                        {li.replaced_by_employee_name && (
+                                          <div className="mt-0.5 text-[10.5px] text-amber-400">
+                                            Replaced by {li.replaced_by_employee_name} on{" "}
+                                            {formatDateWithTime(
+                                              li.assignment_end_date || li.to,
+                                              li.assignment_end_time || li.to_time || li.end_time
+                                            )}
+                                            {li.replacement_reason ? ` (${li.replacement_reason})` : ""}
+                                          </div>
+                                        )}
+                                        {li.is_replacement && !li.replaced_by_employee_name && (
+                                          <div className="mt-0.5 text-[10.5px] text-cyan-400">
+                                            Replacement for {li.replacement_for_employee_name || "previous staff"} from{" "}
+                                            {formatDateWithTime(
+                                              li.assignment_start_date || li.from,
+                                              li.assignment_start_time || li.from_time || li.start_time
+                                            )}
+                                            {li.replacement_reason ? ` (${li.replacement_reason})` : ""}
+                                          </div>
+                                        )}
                                       </td>
                                       <td className="py-2 text-muted-foreground">
                                         {li.shift_label}
