@@ -1,9 +1,11 @@
 import { NavLink, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { ChevronsLeft } from "lucide-react";
 import { NAV_SECTIONS } from "@/config/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUnreadCount } from "@/hooks/useNotifications";
+import { prefetchRoute } from "@/lib/routePrefetch";
 import {
   Tooltip,
   TooltipContent,
@@ -19,6 +21,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
+  const qc = useQueryClient();
   const { hasPermission } = useAuth();
   const { data: unread } = useUnreadCount();
   const { pathname, search } = useLocation();
@@ -77,6 +80,8 @@ export function Sidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
                       to={item.to}
                       end={item.to === "/"}
                       onClick={onNavigate}
+                      onMouseEnter={() => prefetchRoute(item.to, qc)}
+                      onFocus={() => prefetchRoute(item.to, qc)}
                       className={({ isActive }) => {
                         const active = hasQuery ? queryActive : isActive;
                         return cn(

@@ -103,6 +103,7 @@ export function LiveNotificationListener() {
   } | null>(null);
 
   const poll = useCallback(async () => {
+    if (typeof document !== "undefined" && document.hidden) return;
     try {
       const count = await fetchUnreadCount();
       if (count <= 0) return;

@@ -20,6 +20,7 @@ import {
   registerAuthFailureHandler,
 } from "@/services/api/client";
 import { STORAGE_KEYS } from "@/config/env";
+import { clearPersistentCache } from "@/lib/idbCache";
 import type { User } from "@/types/models";
 
 interface AuthContextValue {
@@ -61,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearSession = useCallback(() => {
     tokenStore.clear();
     setUserState(null);
+    void clearPersistentCache();
   }, []);
 
   const login = useCallback(
