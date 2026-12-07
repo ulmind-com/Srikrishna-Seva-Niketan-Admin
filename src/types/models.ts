@@ -130,6 +130,7 @@ export interface Employee extends BaseDoc {
   bank_ifsc?: string | null;
   bank_photo?: ImageAsset | null;
   documents?: IdentityDocument[];
+  kyc_documents?: KycDocumentItem[];
   location_id: string;
   status: EmployeeStatus;
   rating: number;
@@ -160,6 +161,20 @@ export interface Employee extends BaseDoc {
     summary?: string;
     verifiedAt?: string;
   } | null;
+}
+
+export interface KycDocumentItem {
+  key: string;
+  title: string;
+  badge: string;
+  doc_type: string;
+  number?: string | null;
+  url?: string | null;
+  format?: string | null;
+  resource_type?: string | null;
+  original_filename?: string | null;
+  is_pdf?: boolean;
+  verification?: Employee["document_verification"];
 }
 
 /** Lifecycle of a self-registered staff member's onboarding. */

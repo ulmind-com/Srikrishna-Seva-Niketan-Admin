@@ -66,12 +66,16 @@ export function buildDefaults(
         : fallbackForType(field)
     );
     if (field.type === "documents") {
-      const existingDocs = Array.isArray(out[field.name]) ? (out[field.name] as unknown[]) : [];
-      if (existingDocs.length === 0 && initial) {
+      const existingDocs = Array.isArray(out[field.name])
+        ? ([...(out[field.name] as Record<string, unknown>[])])
+        : [];
+      if (initial) {
         const initObj = initial as Record<string, unknown>;
-        const hydrated: Record<string, unknown>[] = [];
-        if (initObj.id_proof_type || initObj.id_proof_number || initObj.id_proof) {
-          hydrated.push({
+        if (
+          existingDocs.length === 0 &&
+          (initObj.id_proof_type || initObj.id_proof_number || initObj.id_proof)
+        ) {
+          existingDocs.push({
             doc_type: (initObj.id_proof_type as string) || "Aadhaar",
             doc_number: (initObj.id_proof_number as string) || "",
             file: initObj.id_proof ?? null,
@@ -79,9 +83,9 @@ export function buildDefaults(
         }
         if (
           (initObj.voter_number || initObj.voter_photo) &&
-          !hydrated.some((d) => String(d.doc_type).toLowerCase().includes("voter"))
+          !existingDocs.some((d) => String(d.doc_type ?? "").toLowerCase().includes("voter"))
         ) {
-          hydrated.push({
+          existingDocs.push({
             doc_type: "Voter ID",
             doc_number: (initObj.voter_number as string) || "",
             file: initObj.voter_photo ?? null,
@@ -89,15 +93,25 @@ export function buildDefaults(
         }
         if (
           (initObj.pan_number || initObj.pan_photo) &&
-          !hydrated.some((d) => String(d.doc_type).toLowerCase() === "pan")
+          !existingDocs.some((d) => String(d.doc_type ?? "").toLowerCase().split(/\s+/).includes("pan"))
         ) {
-          hydrated.push({
+          existingDocs.push({
             doc_type: "PAN",
             doc_number: (initObj.pan_number as string) || "",
             file: initObj.pan_photo ?? null,
           });
         }
-        out[field.name] = hydrated;
+        if (
+          (initObj.bank_account_number || initObj.bank_photo) &&
+          !existingDocs.some((d) => String(d.doc_type ?? "").toLowerCase().includes("bank"))
+        ) {
+          existingDocs.push({
+            doc_type: "Bank Passbook",
+            doc_number: (initObj.bank_account_number as string) || "",
+            file: initObj.bank_photo ?? null,
+          });
+        }
+        out[field.name] = existingDocs;
       }
     }
     if (field.type === "duty_schedule") {

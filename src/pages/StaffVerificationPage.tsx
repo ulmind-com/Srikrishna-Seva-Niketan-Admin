@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
@@ -40,7 +40,122 @@ import { BranchName } from "@/components/common/BranchName";
 import { VerifiedBadge } from "@/components/common/VerifiedBadge";
 import { ImageUpload } from "@/components/common/ImageUpload";
 import { formatDate } from "@/components/documents/document-utils";
-import type { Employee, ImageAsset } from "@/types/models";
+import type { Employee, ImageAsset, KycDocumentItem } from "@/types/models";
+
+interface PreviewDocState {
+  title: string;
+  url: string;
+  number?: string | null;
+  is_pdf?: boolean;
+  format?: string | null;
+  original_filename?: string | null;
+}
+
+function isPdfPreviewDoc(doc: PreviewDocState | null): boolean {
+  if (!doc?.url) return false;
+  if (doc.is_pdf) return true;
+  if (doc.format?.toLowerCase() === "pdf") return true;
+  return doc.url.toLowerCase().split("?")[0].endsWith(".pdf");
+}
+
+function DocumentLightboxBody({ previewDoc }: { previewDoc: PreviewDocState | null }) {
+  const isPdf = isPdfPreviewDoc(previewDoc);
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+    setBlobUrl(null);
+    if (!previewDoc?.url || !isPdf) return;
+
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    setPdfLoading(true);
+
+    fetch(previewDoc.url)
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to load PDF");
+        return res.blob();
+      })
+      .then((blob) => {
+        if (cancelled) return;
+        const pdfBlob = new Blob([blob], { type: "application/pdf" });
+        objectUrl = URL.createObjectURL(pdfBlob);
+        setBlobUrl(objectUrl);
+      })
+      .catch(() => {
+        // Fallback: browser renders direct URL in iframe
+      })
+      .finally(() => {
+        if (!cancelled) setPdfLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [previewDoc?.url, isPdf]);
+
+  if (!previewDoc?.url) {
+    return <p className="text-sm text-muted-foreground">No document available</p>;
+  }
+
+  if (isPdf) {
+    if (pdfLoading) {
+      return (
+        <div className="flex flex-col items-center justify-center gap-2 py-12">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          <p className="text-xs text-muted-foreground">Loading PDF document…</p>
+        </div>
+      );
+    }
+    return (
+      <div className="w-full space-y-2">
+        <iframe
+          src={blobUrl ?? previewDoc.url}
+          title={previewDoc.title}
+          className="h-[72vh] w-full rounded-lg border border-border bg-white shadow-sm"
+        />
+        <p className="text-center text-[11px] text-muted-foreground">
+          {previewDoc.original_filename || "PDF Document"} — If preview doesn&apos;t load in your browser, click{" "}
+          <a
+            href={previewDoc.url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-primary underline font-medium"
+          >
+            View Original File
+          </a>
+          .
+        </p>
+      </div>
+    );
+  }
+
+  if (imgError) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+        <FileText className="h-8 w-8 text-muted-foreground" />
+        <p className="text-sm font-medium text-foreground">Could not preview inline</p>
+        <Button asChild size="sm" variant="outline">
+          <a href={previewDoc.url} target="_blank" rel="noreferrer">
+            <ExternalLink className="mr-1.5 h-3.5 w-3.5" /> Open Original Document
+          </a>
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={previewDoc.url}
+      alt={previewDoc.title}
+      onError={() => setImgError(true)}
+      className="max-h-[70vh] w-auto max-w-full rounded-lg object-contain shadow-md"
+    />
+  );
+}
 
 const STATUS_TABS = [
   { key: "pending", label: "Awaiting review" },
@@ -61,11 +176,7 @@ export function StaffVerificationPage() {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<string>("pending");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [previewDoc, setPreviewDoc] = useState<{
-    title: string;
-    url: string;
-    number?: string | null;
-  } | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<PreviewDocState | null>(null);
 
   const canDecide = Boolean(user?.is_superuser);
 
@@ -217,15 +328,7 @@ export function StaffVerificationPage() {
           </DialogHeader>
 
           <div className="flex-1 overflow-auto rounded-xl border border-border bg-muted/30 p-2 sm:p-4 grid place-items-center min-h-[350px]">
-            {previewDoc?.url ? (
-              <img
-                src={previewDoc.url}
-                alt={previewDoc.title}
-                className="max-h-[70vh] w-auto max-w-full rounded-lg object-contain shadow-md"
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">No image available</p>
-            )}
+            <DocumentLightboxBody previewDoc={previewDoc} />
           </div>
         </DialogContent>
       </Dialog>
@@ -246,86 +349,25 @@ function ReviewCard({
   onToggle: () => void;
   canDecide: boolean;
   onDone: () => void;
-  onPreview: (doc: { title: string; url: string; number?: string | null }) => void;
+  onPreview: (doc: PreviewDocState) => void;
 }) {
   const [designation, setDesignation] = useState(staff.designation ?? "");
   const [hrmsCode, setHrmsCode] = useState(staff.hrms_code ?? "");
   const [reason, setReason] = useState("");
   const [showReject, setShowReject] = useState(false);
 
-  const kycDocs = [
-    {
-      key: "primary_id",
-      title: staff.id_proof_type || "Primary Government ID (Aadhaar / DL / Passport)",
-      badge: "Primary ID",
-      number: staff.id_proof_number,
-      image: staff.id_proof,
-      icon: <FileText className="h-4 w-4 text-primary" />,
-      verification: staff.document_verification,
-    },
-    {
-      key: "voter",
-      title: "Voter ID Card",
-      badge: "Voter Card",
-      number: staff.voter_number,
-      image: staff.voter_photo,
-      icon: <Vote className="h-4 w-4 text-emerald-500" />,
-    },
-    {
-      key: "pan",
-      title: "PAN Card",
-      badge: "PAN Card",
-      number: staff.pan_number,
-      image: staff.pan_photo,
-      icon: <CreditCard className="h-4 w-4 text-blue-500" />,
-    },
-    {
-      key: "bank",
-      title: "Bank Account & Passbook / Cheque",
-      badge: "Bank Details",
-      number: staff.bank_account_number
-        ? `A/C: ${staff.bank_account_number}${staff.bank_ifsc ? ` | IFSC: ${staff.bank_ifsc}` : ""}`
-        : null,
-      image: staff.bank_photo,
-      icon: <Landmark className="h-4 w-4 text-purple-500" />,
-    },
-    {
-      key: "photo",
-      title: "Applicant Photo (Current)",
-      badge: "Profile Photo",
-      number: null,
-      image: staff.photo,
-      icon: <ImageIcon className="h-4 w-4 text-amber-500" />,
-    },
-    {
-      key: "signature",
-      title: "Applicant Signature / Thumb Impression",
-      badge: "Signature",
-      number: null,
-      image: staff.signature,
-      icon: <FileSignature className="h-4 w-4 text-indigo-500" />,
-    },
-  ];
+  const docIcon = (docType: string) => {
+    const t = docType.toLowerCase();
+    if (t.includes("voter")) return <Vote className="h-4 w-4 text-emerald-500" />;
+    if (t.split(/\s+/).includes("pan")) return <CreditCard className="h-4 w-4 text-blue-500" />;
+    if (t.includes("bank")) return <Landmark className="h-4 w-4 text-purple-500" />;
+    if (t.includes("photo")) return <ImageIcon className="h-4 w-4 text-amber-500" />;
+    if (t.includes("signature")) return <FileSignature className="h-4 w-4 text-indigo-500" />;
+    return <FileText className="h-4 w-4 text-primary" />;
+  };
 
-  const extraDocs = (staff.documents ?? [])
-    .filter((d) => {
-      const t = d.doc_type.toLowerCase();
-      const isPrimary = d.doc_type === staff.id_proof_type && d.doc_number === staff.id_proof_number;
-      const isVoter = t.includes("voter") && (staff.voter_number || staff.voter_photo?.url);
-      const isPan = t.split(/\s+/).includes("pan") && (staff.pan_number || staff.pan_photo?.url);
-      return !isPrimary && !isVoter && !isPan && (d.file?.url || d.doc_number);
-    })
-    .map((d, i) => ({
-      key: `extra_${i}_${d.doc_type}`,
-      title: d.doc_type,
-      badge: d.doc_type,
-      number: d.doc_number ?? null,
-      image: d.file ?? null,
-      icon: <FileText className="h-4 w-4 text-teal-500" />,
-      verification: undefined as Employee["document_verification"],
-    }));
-
-  const presentDocs = [...kycDocs, ...extraDocs].filter((d) => d.image?.url || d.number);
+  // All KYC/identity documents normalized directly by Backend (`staff.kyc_documents`)
+  const presentDocs: KycDocumentItem[] = staff.kyc_documents ?? [];
 
   const verify = useMutation({
     mutationFn: () =>
@@ -448,7 +490,7 @@ function ReviewCard({
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            {doc.icon}
+                            {docIcon(doc.doc_type || doc.title)}
                             <span className="text-xs font-semibold truncate">{doc.title}</span>
                           </div>
                           <Badge variant="outline" className="text-[10px] shrink-0 font-medium">
@@ -463,23 +505,33 @@ function ReviewCard({
                           </div>
                         )}
 
-                        {doc.image?.url ? (
+                        {doc.url ? (
                           <div className="space-y-2">
                             <div
-                              onClick={() => onPreview({ title: doc.title, url: doc.image!.url, number: doc.number })}
+                              onClick={() =>
+                                onPreview({
+                                  title: doc.title,
+                                  url: doc.url!,
+                                  number: doc.number,
+                                  is_pdf: doc.is_pdf,
+                                  format: doc.format,
+                                  original_filename: doc.original_filename,
+                                })
+                              }
                               className="relative group h-28 w-full cursor-pointer overflow-hidden rounded-lg border border-border bg-muted/30 shadow-2xs"
                             >
-                              {doc.image.format?.toLowerCase() === "pdf" ||
-                              doc.image.url.toLowerCase().split("?")[0].endsWith(".pdf") ? (
+                              {doc.is_pdf ||
+                              doc.format?.toLowerCase() === "pdf" ||
+                              doc.url.toLowerCase().split("?")[0].endsWith(".pdf") ? (
                                 <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-rose-600">
                                   <FileText className="h-8 w-8" />
-                                  <span className="text-[11px] font-medium">
-                                    {doc.image.original_filename || "PDF Document"}
+                                  <span className="text-[11px] font-medium px-2 truncate max-w-full">
+                                    {doc.original_filename || "PDF Document"}
                                   </span>
                                 </div>
                               ) : (
                                 <img
-                                  src={doc.image.url}
+                                  src={doc.url}
                                   alt={doc.title}
                                   className="h-full w-full object-contain p-1 transition duration-200 group-hover:scale-105"
                                 />
@@ -492,13 +544,22 @@ function ReviewCard({
                             <div className="flex items-center justify-between text-[11px]">
                               <button
                                 type="button"
-                                onClick={() => onPreview({ title: doc.title, url: doc.image!.url, number: doc.number })}
+                                onClick={() =>
+                                  onPreview({
+                                    title: doc.title,
+                                    url: doc.url!,
+                                    number: doc.number,
+                                    is_pdf: doc.is_pdf,
+                                    format: doc.format,
+                                    original_filename: doc.original_filename,
+                                  })
+                                }
                                 className="inline-flex items-center gap-1 text-primary hover:underline font-medium"
                               >
                                 <Eye className="h-3 w-3" /> Enlarge
                               </button>
                               <a
-                                href={doc.image.url}
+                                href={doc.url}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
