@@ -182,6 +182,8 @@ export interface CreatedPaymentResponse {
 
 export interface ExpenseItem {
   id: string;
+  assignment_id?: string | null;
+  source?: "operating" | "assignment" | "assignment_ongoing" | string;
   voucher_no?: string | null;
   category: string;
   amount: number;
@@ -190,10 +192,14 @@ export interface ExpenseItem {
   transaction_id?: string | null;
   employee_id?: string | null;
   employee_name?: string | null;
+  customer_name?: string | null;
   paid_by?: string | null;
   location_id: string;
   location_name?: string | null;
   note?: string | null;
+  days?: number;
+  daily_rate?: number | null;
+  is_ongoing?: boolean;
   created_at?: string | null;
 }
 
@@ -210,7 +216,7 @@ export interface ExpenseDailyRow {
     employee_name?: string | null;
     amount: number;
     note?: string | null;
-    source: "operating" | "assignment" | string;
+    source: "operating" | "assignment" | "assignment_ongoing" | string;
   }[];
 }
 
@@ -218,6 +224,7 @@ export interface ExpenseLedgerResponse {
   summary: {
     operating_total: number;
     duty_expense_total: number;
+    ongoing_duty_expense_total?: number;
     combined_total: number;
     count: number;
     duty_count: number;
@@ -228,10 +235,18 @@ export interface ExpenseLedgerResponse {
   duty_expenses: {
     assignment_id: string;
     date: string;
+    end_date?: string | null;
     customer_name: string;
+    employee_id?: string;
     employee_name: string;
+    location_id?: string;
     location_name?: string | null;
+    days?: number;
+    daily_rate?: number | null;
     amount: number;
+    is_ongoing?: boolean;
+    voucher_no?: string;
+    note?: string;
   }[];
 }
 

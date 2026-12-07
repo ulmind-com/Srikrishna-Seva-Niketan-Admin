@@ -309,8 +309,12 @@ export function ExpensesPage() {
         </div>
         <div className="rounded-2xl border border-border bg-card p-4">
           <p className="text-xs font-medium text-muted-foreground">Per-Assignment Duty Expenses</p>
-          <p className="mt-1 text-2xl font-bold text-indigo-400">{inr(s?.duty_expense_total)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{s?.duty_count ?? 0} closed duties with expense</p>
+          <p className="mt-1 text-2xl font-bold text-indigo-400">
+            {inr((s?.duty_expense_total ?? 0) + (s?.ongoing_duty_expense_total ?? 0))}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {s?.duty_count ?? 0} duties · Closed: {inr(s?.duty_expense_total)} · Ongoing: {inr(s?.ongoing_duty_expense_total)}
+          </p>
         </div>
         <div className="rounded-2xl border border-border bg-card p-4">
           <p className="text-xs font-medium text-muted-foreground">Combined Total Expenses (মোট খরচা)</p>
@@ -428,60 +432,86 @@ export function ExpensesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {items.map((ex) => (
-                  <tr key={ex.id} className="hover:bg-muted/30">
-                    <td className="px-4 py-3 tabular-nums">{formatSlashDateIST(ex.date)}</td>
-                    <td className="px-3 py-3 font-semibold text-amber-500">{ex.voucher_no || "EXP"}</td>
-                    <td className="px-3 py-3">
-                      <Badge variant="secondary" className="capitalize">{ex.category}</Badge>
-                    </td>
-                    <td className="px-3 py-3 text-xs">
-                      <p className="font-medium">{ex.employee_name || "Office / General"}</p>
-                      <p className="text-muted-foreground">{ex.location_name || "Branch"}</p>
-                    </td>
-                    <td className="px-3 py-3 text-xs text-muted-foreground">{ex.note || "—"}</td>
-                    <td className="px-4 py-3 text-right font-bold text-rose-500 tabular-nums">{inr(ex.amount)}</td>
-                    <td className="px-3 py-3 text-right space-x-1">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7 px-2 text-xs"
-                        onClick={() =>
-                          void downloadAuthFile(
-                            `/expenses/${ex.id}/voucher-pdf`,
-                            {},
-                            `${ex.voucher_no || "expense-voucher"}.pdf`
-                          )
-                        }
-                      >
-                        <Download className="mr-1 h-3 w-3" /> Slip PDF
-                      </Button>
-                      {can("expenses:update") && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 px-2"
-                          onClick={() => {
-                            setEditing(ex);
-                            setDialogOpen(true);
-                          }}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                      {can("expenses:delete") && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 px-2 text-rose-500"
-                          onClick={() => deleteMut.mutate(ex.id)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {items.map((ex) => {
+                  const isOperating = (ex.source ?? "operating") === "operating";
+                  return (
+                    <tr key={ex.id} className="hover:bg-muted/30">
+                      <td className="px-4 py-3 tabular-nums">{formatSlashDateIST(ex.date)}</td>
+                      <td className="px-3 py-3 font-semibold text-amber-500">{ex.voucher_no || "EXP"}</td>
+                      <td className="px-3 py-3">
+                        <Badge variant="secondary" className="capitalize">{ex.category}</Badge>
+                      </td>
+                      <td className="px-3 py-3 text-xs">
+                        <p className="font-medium">{ex.employee_name || "Office / General"}</p>
+                        <p className="text-muted-foreground">{ex.location_name || "Branch"}</p>
+                      </td>
+                      <td className="px-3 py-3 text-xs text-muted-foreground">{ex.note || "—"}</td>
+                      <td className="px-4 py-3 text-right font-bold text-rose-500 tabular-nums">{inr(ex.amount)}</td>
+                      <td className="px-3 py-3 text-right space-x-1">
+                        {isOperating ? (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-xs"
+                              onClick={() =>
+                                void downloadAuthFile(
+                                  `/expenses/${ex.id}/voucher-pdf`,
+                                  {},
+                                  `${ex.voucher_no || "expense-voucher"}.pdf`
+                                )
+                              }
+                            >
+                              <Download className="mr-1 h-3 w-3" /> Slip PDF
+                            </Button>
+                            {can("expenses:update") && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2"
+                                onClick={() => {
+                                  setEditing(ex);
+                                  setDialogOpen(true);
+                                }}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            {can("expenses:delete") && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-rose-500"
+                                onClick={() => deleteMut.mutate(ex.id)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                          </>
+                        ) : ex.assignment_id && !ex.is_ongoing ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs"
+                            onClick={() =>
+                              void downloadAuthFile(
+                                `/assignments/${ex.assignment_id}/bill-pdf`,
+                                {},
+                                `bill_${ex.customer_name || "client"}.pdf`
+                              )
+                            }
+                          >
+                            <Download className="mr-1 h-3 w-3" /> Bill PDF
+                          </Button>
+                        ) : (
+                          <Badge variant="outline" className="text-[10px] text-cyan-400 border-cyan-500/30">
+                            Running
+                          </Badge>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
                 {items.length === 0 && (
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-muted-foreground">

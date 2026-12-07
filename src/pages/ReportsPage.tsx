@@ -13,6 +13,8 @@ import {
   Search,
   FileSpreadsheet,
   Clock,
+  Eye,
+  Loader2,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -23,6 +25,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -40,14 +49,38 @@ import {
 } from "@/components/ui/table";
 import { resourceServices } from "@/services/resources";
 import { reportsService } from "@/services/reports.service";
+import { financeService } from "@/services/finance.service";
+import { formatSlashDateIST } from "@/lib/ist-datetime";
 
 const rupee = (n?: number | null) => `₹${(n ?? 0).toLocaleString("en-IN")}`;
 
-function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: string }) {
+function Stat({
+  label,
+  value,
+  sub,
+  tone,
+  onClick,
+}: {
+  label: string;
+  value: React.ReactNode;
+  sub?: React.ReactNode;
+  tone?: string;
+  onClick?: () => void;
+}) {
   return (
-    <Card>
+    <Card
+      onClick={onClick}
+      className={
+        onClick
+          ? "cursor-pointer transition hover:border-amber-500/60 hover:bg-amber-500/5"
+          : undefined
+      }
+    >
       <CardContent className="p-4">
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <div className="flex items-center justify-between gap-1">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+          {onClick && <Eye className="h-3.5 w-3.5 text-amber-500 shrink-0" />}
+        </div>
         <p className={`mt-1 text-2xl font-bold ${tone ?? ""}`}>{value}</p>
         {sub ? <p className="mt-1 text-[11px] text-muted-foreground">{sub}</p> : null}
       </CardContent>
@@ -126,6 +159,19 @@ export function ReportsPage() {
   const [dutyPaymentType, setDutyPaymentType] = useState<string>("all");
   const [dutyStatus, setDutyStatus] = useState<string>("all");
   const [dutySearch, setDutySearch] = useState<string>("");
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+
+  const expenseDetailQ = useQuery({
+    queryKey: ["report", "expense-detail", start, end, loc],
+    queryFn: () =>
+      financeService.expenseLedger({
+        start_date: start,
+        end_date: end,
+        location_id: loc,
+      }),
+    enabled: expenseModalOpen,
+    staleTime: 5_000,
+  });
 
   const dist = useQuery({
     queryKey: ["report", "dist", loc],
@@ -433,8 +479,9 @@ export function ReportsPage() {
             <Stat
               label="Total Expenses"
               value={rupee(duties.data?.summary.total_expenses)}
-              sub={`Duty: ${rupee(duties.data?.summary.duty_expenses ?? 0)} · Office/Other: ${rupee(duties.data?.summary.operating_expenses ?? 0)}`}
+              sub={`Duty: ${rupee(duties.data?.summary.duty_expenses ?? 0)} · Office: ${rupee(duties.data?.summary.operating_expenses ?? 0)}${(duties.data?.summary.ongoing_duty_expenses ?? 0) > 0 ? ` · Ongoing: ${rupee(duties.data?.summary.ongoing_duty_expenses)}` : ""} · Click for details`}
               tone="text-destructive"
+              onClick={() => setExpenseModalOpen(true)}
             />
             <Stat
               label="Net Profit"
@@ -881,8 +928,20 @@ export function ReportsPage() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             <Stat label="Revenue (Billed)" value={rupee(pnl.data?.revenue)} tone="text-sky-500" />
             <Stat label="Staff Payout" value={rupee(pnl.data?.staff_payout)} tone="text-destructive" />
-            <Stat label="Other Expense" value={rupee((pnl.data?.assignment_expense ?? 0) + (pnl.data?.general_expense ?? 0))} tone="text-destructive" />
-            <Stat label="Total Expense" value={rupee(pnl.data?.expense)} tone="text-destructive" />
+            <Stat
+              label="Other Expense"
+              value={rupee((pnl.data?.assignment_expense ?? 0) + (pnl.data?.general_expense ?? 0))}
+              sub={`Duty: ${rupee(pnl.data?.assignment_expense ?? 0)} · Office: ${rupee(pnl.data?.general_expense ?? 0)} · Click for details`}
+              tone="text-destructive"
+              onClick={() => setExpenseModalOpen(true)}
+            />
+            <Stat
+              label="Total Expense"
+              value={rupee(pnl.data?.expense)}
+              sub="Click for full breakdown"
+              tone="text-destructive"
+              onClick={() => setExpenseModalOpen(true)}
+            />
             <Stat
               label="Profit / Loss"
               value={rupee(pnl.data?.profit)}
@@ -1118,6 +1177,150 @@ export function ReportsPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Full Expenses Breakdown Modal (Triggered by clicking Total Expenses / Other Expense) */}
+      <Dialog open={expenseModalOpen} onOpenChange={setExpenseModalOpen}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b pb-3">
+            <div>
+              <DialogTitle>Detailed Expenses Breakdown ({formatSlashDateIST(start)} – {formatSlashDateIST(end)})</DialogTitle>
+              <DialogDescription>
+                All office, travel, food, fuel vouchers plus per-assignment closed &amp; ongoing duty expenses.
+              </DialogDescription>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mr-6"
+              onClick={() =>
+                void downloadAuthFile(
+                  "/expenses/ledger/pdf",
+                  { start_date: start, end_date: end, location_id: loc },
+                  `expense_statement_${start}_to_${end}.pdf`
+                )
+              }
+            >
+              <Download className="mr-1.5 h-3.5 w-3.5" /> Statement PDF
+            </Button>
+          </DialogHeader>
+
+          {expenseDetailQ.isLoading ? (
+            <div className="flex h-48 items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-border bg-muted/20 p-3">
+                  <p className="text-[11px] uppercase text-muted-foreground">Office / Operating</p>
+                  <p className="mt-1 text-lg font-bold text-amber-500">
+                    {rupee(expenseDetailQ.data?.summary.operating_total ?? 0)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/20 p-3">
+                  <p className="text-[11px] uppercase text-muted-foreground">Closed Duty Exp.</p>
+                  <p className="mt-1 text-lg font-bold text-indigo-400">
+                    {rupee(expenseDetailQ.data?.summary.duty_expense_total ?? 0)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/20 p-3">
+                  <p className="text-[11px] uppercase text-muted-foreground">Ongoing Duty Exp.</p>
+                  <p className="mt-1 text-lg font-bold text-cyan-400">
+                    {rupee(expenseDetailQ.data?.summary.ongoing_duty_expense_total ?? 0)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/20 p-3">
+                  <p className="text-[11px] uppercase text-muted-foreground">Combined Total</p>
+                  <p className="mt-1 text-lg font-bold text-rose-500">
+                    {rupee(expenseDetailQ.data?.summary.combined_total ?? 0)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Voucher / Ref</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Staff / Client / Branch</TableHead>
+                      <TableHead>Details</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead className="text-right">PDF</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(expenseDetailQ.data?.items ?? []).length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                          No expenses recorded for this period.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      (expenseDetailQ.data?.items ?? []).map((ex) => {
+                        const isOp = (ex.source ?? "operating") === "operating";
+                        return (
+                          <TableRow key={ex.id}>
+                            <TableCell className="tabular-nums text-xs">{formatSlashDateIST(ex.date)}</TableCell>
+                            <TableCell className="text-xs font-semibold text-amber-500">
+                              {ex.voucher_no || (isOp ? "EXP" : "DUTY")}
+                            </TableCell>
+                            <TableCell className="text-xs capitalize font-medium">{ex.category}</TableCell>
+                            <TableCell className="text-xs">
+                              <p className="font-medium">{ex.employee_name || "Office / General"}</p>
+                              <p className="text-muted-foreground">{ex.location_name || "Branch"}</p>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground">{ex.note || "—"}</TableCell>
+                            <TableCell className="text-right font-semibold text-rose-500 tabular-nums">
+                              {rupee(ex.amount)}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              {isOp ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() =>
+                                    void downloadAuthFile(
+                                      `/expenses/${ex.id}/voucher-pdf`,
+                                      {},
+                                      `${ex.voucher_no || "expense"}.pdf`
+                                    )
+                                  }
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </Button>
+                              ) : ex.assignment_id && !ex.is_ongoing ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() =>
+                                    void downloadAuthFile(
+                                      `/assignments/${ex.assignment_id}/bill-pdf`,
+                                      {},
+                                      `bill_${ex.customer_name || "client"}.pdf`
+                                    )
+                                  }
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </Button>
+                              ) : (
+                                <Badge variant="outline" className="text-[10px]">Ongoing</Badge>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

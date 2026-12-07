@@ -126,6 +126,7 @@ export interface DutyReportSummary {
   total_billed: number;
   total_staff_payout: number;
   duty_expenses?: number;
+  ongoing_duty_expenses?: number;
   operating_expenses?: number;
   operating_expenses_count?: number;
   operating_expenses_by_category?: Record<string, number>;

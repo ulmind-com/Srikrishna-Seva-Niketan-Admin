@@ -635,7 +635,7 @@ export function PaymentsReceiptsPage() {
         <KpiCard
           title="Total Expenses (খরচা)"
           value={inr(eSum?.combined_total)}
-          subtitle={`Office/Other: ${inr(eSum?.operating_total)} · Duty: ${inr(eSum?.duty_expense_total)}`}
+          subtitle={`Office/Other: ${inr(eSum?.operating_total)} · Duty: ${inr((eSum?.duty_expense_total ?? 0) + (eSum?.ongoing_duty_expense_total ?? 0))}`}
           tone="text-amber-500"
           icon={<ArrowUpRight className="h-5 w-5 text-amber-500" />}
         />
@@ -1171,13 +1171,10 @@ export function PaymentsReceiptsPage() {
         {/* ================= TAB 3: OPERATING & STAFF EXPENSES ================= */}
         <TabsContent value="expenses" className="mt-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              {Object.entries(eSum?.by_category ?? {}).map(([cat, amt]) => (
-                <Badge key={cat} variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-500 capitalize">
-                  {cat}: {inr(amt)}
-                </Badge>
-              ))}
-            </div>
+            <p className="text-xs text-muted-foreground">
+              Showing all expenses ({expenseLedgerQ.data?.items.length ?? 0} entries) · Total:{" "}
+              <strong className="text-rose-500">{inr(eSum?.combined_total)}</strong>
+            </p>
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
@@ -1238,61 +1235,98 @@ export function PaymentsReceiptsPage() {
                       </td>
                     </tr>
                   ) : (
-                    expenseLedgerQ.data?.items.map((ex) => (
-                      <tr key={ex.id} className="hover:bg-muted/30">
-                        <td className="px-4 py-3 tabular-nums font-medium">
-                          {formatSlashDateIST(ex.date)}
-                        </td>
-                        <td className="px-3 py-3 font-semibold text-amber-500">
-                          {ex.voucher_no || "EXP"}
-                        </td>
-                        <td className="px-3 py-3">
-                          <Badge variant="secondary" className="capitalize">
-                            {ex.category}
-                          </Badge>
-                        </td>
-                        <td className="px-3 py-3 text-xs">
-                          <p className="font-medium">{ex.employee_name || "Office / General"}</p>
-                          <p className="text-muted-foreground">{ex.location_name || "Branch"}</p>
-                        </td>
-                        <td className="px-3 py-3 text-xs text-muted-foreground">
-                          <span className="uppercase font-medium text-foreground">
-                            {String(ex.mode || "cash").replace(/_/g, " ")}
-                          </span>
-                          {ex.transaction_id ? ` · ${ex.transaction_id}` : ""}
-                          {ex.note ? <p className="mt-0.5 text-muted-foreground">{ex.note}</p> : null}
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums font-bold text-rose-500">
-                          -{inr(ex.amount)}
-                        </td>
-                        <td className="px-3 py-3 text-right space-x-1">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 px-2 text-xs"
-                            onClick={() =>
-                              void downloadAuthFile(
-                                `/expenses/${ex.id}/voucher-pdf`,
-                                {},
-                                `${ex.voucher_no || "expense-voucher"}.pdf`
-                              )
-                            }
-                          >
-                            <Download className="mr-1 h-3 w-3" /> Slip PDF
-                          </Button>
-                          {can("payments:delete") && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 px-2 text-rose-500 hover:text-rose-600"
-                              onClick={() => deleteExpenseMut.mutate(ex.id)}
+                    expenseLedgerQ.data?.items.map((ex) => {
+                      const isOperating = (ex.source ?? "operating") === "operating";
+                      return (
+                        <tr key={ex.id} className="hover:bg-muted/30">
+                          <td className="px-4 py-3 tabular-nums font-medium">
+                            {formatSlashDateIST(ex.date)}
+                          </td>
+                          <td className="px-3 py-3 font-semibold text-amber-500">
+                            {ex.voucher_no || (isOperating ? "EXP" : "DUTY")}
+                          </td>
+                          <td className="px-3 py-3">
+                            <Badge
+                              variant="secondary"
+                              className={
+                                ex.source === "assignment_ongoing"
+                                  ? "bg-cyan-500/15 text-cyan-400 border-cyan-500/30 capitalize"
+                                  : "capitalize"
+                              }
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))
+                              {ex.category}
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-3 text-xs">
+                            <p className="font-medium">{ex.employee_name || "Office / General"}</p>
+                            <p className="text-muted-foreground">{ex.location_name || "Branch"}</p>
+                          </td>
+                          <td className="px-3 py-3 text-xs text-muted-foreground">
+                            <span className="uppercase font-medium text-foreground">
+                              {isOperating
+                                ? String(ex.mode || "cash").replace(/_/g, " ")
+                                : ex.is_ongoing
+                                ? "Ongoing Duty Expense"
+                                : "Assignment Duty Expense"}
+                            </span>
+                            {ex.transaction_id ? ` · ${ex.transaction_id}` : ""}
+                            {ex.note ? <p className="mt-0.5 text-muted-foreground">{ex.note}</p> : null}
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums font-bold text-rose-500">
+                            -{inr(ex.amount)}
+                          </td>
+                          <td className="px-3 py-3 text-right space-x-1">
+                            {isOperating ? (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() =>
+                                    void downloadAuthFile(
+                                      `/expenses/${ex.id}/voucher-pdf`,
+                                      {},
+                                      `${ex.voucher_no || "expense-voucher"}.pdf`
+                                    )
+                                  }
+                                >
+                                  <Download className="mr-1 h-3 w-3" /> Slip PDF
+                                </Button>
+                                {can("payments:delete") && (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 px-2 text-rose-500 hover:text-rose-600"
+                                    onClick={() => deleteExpenseMut.mutate(ex.id)}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
+                              </>
+                            ) : ex.assignment_id && !ex.is_ongoing ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-xs"
+                                onClick={() =>
+                                  void downloadAuthFile(
+                                    `/assignments/${ex.assignment_id}/bill-pdf`,
+                                    {},
+                                    `bill_${ex.customer_name || "client"}.pdf`
+                                  )
+                                }
+                              >
+                                <Download className="mr-1 h-3 w-3" /> Bill PDF
+                              </Button>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px] text-cyan-400 border-cyan-500/30">
+                                Running
+                              </Badge>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
