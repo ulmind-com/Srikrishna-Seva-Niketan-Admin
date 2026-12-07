@@ -43,6 +43,14 @@ export interface StaffOnboardingPayload {
   document_verification?: Record<string, unknown>;
 }
 
+export interface StaffPortalOptions {
+  categories: { label: string; value: string }[];
+  genders: { label: string; value: string }[];
+  statuses: { label: string; value: string }[];
+  id_proof_types: { label: string; value: string; hint?: string }[];
+  ratings: { label: string; value: string }[];
+}
+
 /** Calls made *as the staff member* (staff-scoped token). */
 export const staffPortalService = {
   /** Public — branch dropdown on the signup form. */
@@ -50,6 +58,13 @@ export const staffPortalService = {
     staffRequest<StaffBranchOption[]>({
       method: "GET",
       url: endpoints.staffPortal.branches,
+    }),
+
+  /** Public — backend-driven dropdown options for onboarding forms. */
+  options: () =>
+    staffRequest<StaffPortalOptions>({
+      method: "GET",
+      url: endpoints.staffPortal.options,
     }),
 
   sendOtp: (email: string) =>

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
+import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Helmet } from "react-helmet-async";
 import {
@@ -40,23 +41,6 @@ const STEPS = [
   { id: 3, label: "Current photo", icon: Camera },
   { id: 4, label: "Verify & Submit", icon: FileSignature },
 ] as const;
-
-const CATEGORIES = [
-  "nurse",
-  "aaya",
-  "attendant",
-  "physiotherapist",
-  "japa",
-  "nanny",
-  "other",
-];
-
-const ID_TYPES = [
-  { label: "Aadhaar Card", value: "Aadhaar", hint: "e.g. 1234 5678 9012" },
-  { label: "PAN Card", value: "PAN", hint: "e.g. ABCDE 1234 F" },
-  { label: "Voter ID Card", value: "Voter ID", hint: "e.g. ABC 1234567" },
-  { label: "Driving Licence", value: "Driving Licence", hint: "State DL number" },
-];
 
 /**
  * Auto-format government ID numbers as the user types:
@@ -101,7 +85,7 @@ type FormValues = StaffOnboardingPayload;
 /** Field group shown on a given step — used to validate before advancing. */
 const STEP_FIELDS: Record<number, (keyof FormValues)[]> = {
   0: ["phone", "address"],
-  1: ["experience", "work_history"],
+  1: [],
   2: ["id_proof_type", "id_proof_number"],
   3: [],
   4: [],
@@ -147,6 +131,15 @@ function OnboardingForm({ staff }: { staff: Employee }) {
 
   const [hasSignature, setHasSignature] = useState(Boolean(staff.signature?.url));
   const [submitting, setSubmitting] = useState(false);
+
+  const { data: portalOptions } = useQuery({
+    queryKey: ["staff-portal", "options"],
+    queryFn: staffPortalService.options,
+    staleTime: 60_000,
+  });
+  const categoryOptions = portalOptions?.categories ?? [];
+  const genderOptions = portalOptions?.genders ?? [];
+  const idTypeOptions = portalOptions?.id_proof_types ?? [];
 
   const {
     register,
@@ -385,9 +378,11 @@ function OnboardingForm({ staff }: { staff: Employee }) {
                     {...register("gender")}
                   >
                     <option value="">Select</option>
-                    <option value="female">Female</option>
-                    <option value="male">Male</option>
-                    <option value="other">Other</option>
+                    {genderOptions.map((g) => (
+                      <option key={g.value} value={g.value}>
+                        {g.label}
+                      </option>
+                    ))}
                   </select>
                 </Field>
               </div>
@@ -401,35 +396,31 @@ function OnboardingForm({ staff }: { staff: Employee }) {
                     className="flex h-10 w-full rounded-xl border border-border bg-card px-3 text-sm capitalize outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/15"
                     {...register("category")}
                   >
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c} className="capitalize">
-                        {c.replace("_", " ")}
+                    {categoryOptions.map((c) => (
+                      <option key={c.value} value={c.value} className="capitalize">
+                        {c.label}
                       </option>
                     ))}
                   </select>
                 </Field>
-                <Field label="Total experience" error={errors.experience?.message} required>
+                <Field label="Total experience" error={errors.experience?.message}>
                   <Input
-                    placeholder="e.g. 3 years"
-                    {...register("experience", { required: "Experience is required" })}
+                    placeholder="e.g. 3 years (optional)"
+                    {...register("experience")}
                   />
                 </Field>
                 <Field
-                  label="What work have you done?"
+                  label="Nature of work handled (কাজের ধরন)"
                   error={errors.work_history?.message}
-                  required
                   className="sm:col-span-2"
                 >
                   <Textarea
                     rows={4}
-                    placeholder="Describe the kind of patients you have cared for, duties handled, shifts worked…"
-                    {...register("work_history", {
-                      required: "Please describe your past work",
-                      minLength: { value: 10, message: "Please add a little more detail" },
-                    })}
+                    placeholder="Describe the kind of patients you have cared for, duties handled, shifts worked (optional)…"
+                    {...register("work_history")}
                   />
                 </Field>
-                <Field label="Previous employer" className="sm:col-span-2">
+                <Field label="Previous employer (পূর্ববর্তী নিয়োগকর্তা)" className="sm:col-span-2">
                   <Input
                     placeholder="Hospital / agency / family (optional)"
                     {...register("previous_employer")}
@@ -468,7 +459,7 @@ function OnboardingForm({ staff }: { staff: Employee }) {
                         }
                       }}
                     >
-                      {ID_TYPES.map((id) => (
+                      {idTypeOptions.map((id) => (
                         <option key={id.value} value={id.value}>
                           {id.label}
                         </option>
@@ -478,7 +469,7 @@ function OnboardingForm({ staff }: { staff: Employee }) {
 
                   <Field label={`${selectedIdType} Number`} required error={errors.id_proof_number?.message}>
                     <Input
-                      placeholder={ID_TYPES.find((t) => t.value === selectedIdType)?.hint ?? "Enter ID Number"}
+                      placeholder={idTypeOptions.find((t) => t.value === selectedIdType)?.hint ?? "Enter ID Number"}
                       className="font-mono text-sm uppercase tracking-wider"
                       value={selectedIdNumber}
                       onChange={(e) => {

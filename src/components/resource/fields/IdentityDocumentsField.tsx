@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useDropzone } from "react-dropzone";
 import { ExternalLink, FileText, Loader2, Plus, Upload, X } from "lucide-react";
 import { toast } from "sonner";
@@ -12,19 +13,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { uploadService } from "@/services/upload.service";
+import { resourceServices } from "@/services/resources";
 import { normalizeError } from "@/services/api/client";
 import { cn } from "@/lib/utils";
 import type { IdentityDocument, ImageAsset } from "@/types/models";
-
-const DOC_TYPES: { label: string; value: string; placeholder: string }[] = [
-  { label: "Aadhaar Card", value: "Aadhaar", placeholder: "e.g. 1234 5678 9012" },
-  { label: "Voter ID Card", value: "Voter ID", placeholder: "e.g. ABC1234567" },
-  { label: "PAN Card", value: "PAN", placeholder: "e.g. ABCDE1234F" },
-  { label: "Driving License", value: "Driving License", placeholder: "DL number" },
-  { label: "Passport", value: "Passport", placeholder: "Passport number" },
-  { label: "Bank Passbook", value: "Bank Passbook", placeholder: "Account number" },
-  { label: "Other", value: "Other", placeholder: "Document number" },
-];
 
 export function isPdfAsset(asset?: ImageAsset | null): boolean {
   if (!asset) return false;
@@ -165,8 +157,20 @@ export function IdentityDocumentsField({
   onChange: (docs: IdentityDocument[]) => void;
   folder?: string;
 }) {
+  const { data: empOptions } = useQuery({
+    queryKey: ["employee-options:all"],
+    queryFn: resourceServices.employees.options,
+    staleTime: 60_000,
+  });
+  const docTypes = (empOptions?.id_proof_types ?? []).map((t) => ({
+    label: t.label,
+    value: t.value,
+    placeholder: t.hint ?? "Document number",
+  }));
+
+  const defaultDocType = docTypes[0]?.value ?? "";
   const docs: IdentityDocument[] =
-    value && value.length > 0 ? value : [{ doc_type: "Aadhaar", doc_number: "", file: null }];
+    value && value.length > 0 ? value : [{ doc_type: defaultDocType, doc_number: "", file: null }];
 
   const updateRow = (idx: number, patch: Partial<IdentityDocument>) => {
     const next = docs.map((d, i) => (i === idx ? { ...d, ...patch } : d));
@@ -175,19 +179,19 @@ export function IdentityDocumentsField({
 
   const addRow = () => {
     const usedTypes = new Set(docs.map((d) => d.doc_type));
-    const nextType = DOC_TYPES.find((t) => !usedTypes.has(t.value))?.value ?? "Other";
+    const nextType = docTypes.find((t) => !usedTypes.has(t.value))?.value ?? defaultDocType;
     onChange([...docs, { doc_type: nextType, doc_number: "", file: null }]);
   };
 
   const removeRow = (idx: number) => {
     const next = docs.filter((_, i) => i !== idx);
-    onChange(next.length > 0 ? next : [{ doc_type: "Aadhaar", doc_number: "", file: null }]);
+    onChange(next.length > 0 ? next : [{ doc_type: defaultDocType, doc_number: "", file: null }]);
   };
 
   return (
     <div className="space-y-3">
       {docs.map((doc, idx) => {
-        const meta = DOC_TYPES.find((t) => t.value === doc.doc_type) ?? DOC_TYPES[DOC_TYPES.length - 1];
+        const meta = docTypes.find((t) => t.value === doc.doc_type);
         return (
           <div
             key={idx}
@@ -217,14 +221,14 @@ export function IdentityDocumentsField({
                   Document Type
                 </label>
                 <Select
-                  value={doc.doc_type || "Aadhaar"}
+                  value={doc.doc_type || defaultDocType}
                   onValueChange={(v) => updateRow(idx, { doc_type: v })}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select document type" />
                   </SelectTrigger>
                   <SelectContent>
-                    {DOC_TYPES.map((t) => (
+                    {docTypes.map((t) => (
                       <SelectItem key={t.value} value={t.value}>
                         {t.label}
                       </SelectItem>
@@ -238,7 +242,7 @@ export function IdentityDocumentsField({
                   {doc.doc_type || "Document"} Number
                 </label>
                 <Input
-                  placeholder={meta.placeholder}
+                  placeholder={meta?.placeholder ?? "Document number"}
                   value={doc.doc_number ?? ""}
                   onChange={(e) => updateRow(idx, { doc_number: e.target.value })}
                 />

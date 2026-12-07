@@ -146,6 +146,19 @@ export const assignmentService = {
     http.del<Assignment>(endpoints.assignments.removeBreak(id, breakId)),
 };
 
+export interface EmployeeFormOptions {
+  categories: { label: string; value: string }[];
+  genders: { label: string; value: string }[];
+  statuses: { label: string; value: string }[];
+  id_proof_types: { label: string; value: string; hint?: string }[];
+  ratings: { label: string; value: string }[];
+}
+
+export const employeeService = {
+  ...createCrudService<Employee>(endpoints.employees.root),
+  options: () => http.get<EmployeeFormOptions>(endpoints.employees.options),
+};
+
 /** CRUD services for the config-driven resource modules. */
 export const resourceServices = {
   services: createCrudService<Service>(endpoints.services.root),
@@ -159,7 +172,7 @@ export const resourceServices = {
   faqs: createCrudService<FAQ>(endpoints.faqs.root),
   staff: createCrudService<StaffMember>(endpoints.staff.root),
   locations: locationService,
-  employees: createCrudService<Employee>(endpoints.employees.root),
+  employees: employeeService,
   customers: createCrudService<Customer>(endpoints.customers.root),
   assignments: assignmentService,
   expenses: createCrudService<Expense>(endpoints.expenses.root),

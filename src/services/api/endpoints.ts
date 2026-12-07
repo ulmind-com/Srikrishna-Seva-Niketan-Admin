@@ -66,12 +66,14 @@ export const endpoints = {
   },
   employees: {
     root: "/employees",
+    options: "/employees/options",
     verify: (id: string) => `/employees/${id}/verify`,
     reject: (id: string) => `/employees/${id}/reject`,
     statsByLocation: "/employees/stats/by-location",
   },
   staffPortal: {
     branches: "/staff-portal/branches",
+    options: "/staff-portal/options",
     register: "/staff-portal/register",
     sendOtp: "/staff-portal/send-otp",
     verifyOtp: "/staff-portal/verify-otp",
